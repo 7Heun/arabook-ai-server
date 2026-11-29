@@ -144,6 +144,9 @@ sequenceDiagram
 | GET | `/health/ready` | – | `{status, checks{vector_store, database}}` | readiness: 벡터 저장소를 읽을 수 있는지 확인. 실패 시 `503` |
 
 `/get-book`의 `hashtags`, `subCategory`는 **쉼표로 구분된 문자열**입니다(기존 응답 형태 유지).
+ISBN을 받는 모든 엔드포인트는 앞뒤 공백을 지우고, 20자 초과·제어문자가 섞인 값은 `422`로
+거절합니다(외부 크롤러·알라딘 URL로 그대로 나가는 값이라 먼저 막습니다). LLM으로 넘어가는
+`prompt`·`description`은 20,000자로 상한을 두었습니다.
 `/delete-book`은 없는 책이어도 기존과 같이 `200`과 `"존재하지 않는 책 정보입니다."`를 반환합니다.
 `/recommend`의 요청·응답과 메시지 문자열(`No preferences found for the member.` 등)도
 기존과 같습니다. 내부 추천 알고리즘과 중복 제외만 추가되었습니다(요청/응답 스키마 변경 없음).
@@ -215,7 +218,7 @@ sequenceDiagram
 | 상태 코드 | 언제 | 예시 |
 |---|---|---|
 | 404 | 알라딘에서 책을 못 찾음, Chroma에 없는 ISBN 조회 | `존재하지 않는 책 정보입니다.` |
-| 422 | 요청 필드 누락/빈 값 (Pydantic 검증) | `prompt`가 빈 문자열 |
+| 422 | 요청 필드 누락/빈 값·형식 위반 (Pydantic 검증) | `prompt`가 빈 문자열, `isbn`이 20자 초과·제어문자 포함, `limit`이 0 또는 21, `prompt`/`description`이 20,000자 초과 |
 | 502 | 알라딘·교보·OpenAI 호출 실패, LLM 응답 형식 오류 | `OpenAI 텍스트 생성에 실패했습니다: ...` |
 | 503 | MySQL/Chroma 사용 불가 | `데이터베이스에 연결하지 못했습니다: ...` |
 | 500 | 서버 설정 오류(`OPENAI_API_KEY` 없음 등), 예상하지 못한 오류 (내부 문자열은 응답에 노출하지 않고 로그에만 남김) | `OPENAI_API_KEY가 설정되어 있지 않습니다.` |
@@ -279,21 +282,29 @@ uvicorn app.main:app --reload            # http://127.0.0.1:8000/docs
 
 > `uvicorn main:app`도 계속 동작합니다(하위 호환 shim). 새 코드는 `app.main:app`을 씁니다.
 
-### 테스트
+### 테스트 · 정적 검사
 
 ```bash
-```bash
-pytest                                            # 396 passed
-pytest --cov=app                                  # 커버리지 (branch 포함 99%)
-ruff check .                                      # 린트
-ruff format --check .                             # 포맷
+pytest                                       # 526 passed
+pytest --cov                                # app + eval + scripts, branch 포함 98%
+pytest --cov=app                            # 앱 코드만: 99% (1313 statement 중 3줄 미커버)
+ruff check .                                 # 린트
+ruff format --check .                        # 포맷
+mypy                                         # 정적 타입 검사 (app, eval, scripts — 오류 0)
 ```
 
-`pytest-cov`는 `requirements-dev.txt`에 들어 있습니다. 커버리지 옵션(`source`, `branch`,
-`skip_covered`)은 `pyproject.toml`의 `[tool.coverage]`에 있으므로 `--cov=app`만 주면 됩니다.
-남은 미커버 3줄은 `build_ranking_weights`의 방어적 `except`(설정 단계에서 이미 검증됨)와
-커넥션 종료 루틴의 부분 분기입니다.
-```
+- `pytest-cov`·`mypy`·타입 스텁은 `requirements-dev.txt`에 있습니다. 커버리지 범위
+  (`source`, `branch`, `skip_covered`)와 mypy 설정은 `pyproject.toml`의
+  `[tool.coverage]`·`[tool.mypy]`에 있으므로 인자 없이 실행해도 됩니다.
+- `pytest --cov`는 앱뿐 아니라 오프라인 평가(`eval/`)와 운영 스크립트(`scripts/`)까지
+  잰다. 2026-11-30 기준 `eval/`·`scripts/`만 97%, 세 범위 합계 98%다. 남은 미커버는 각 CLI의
+  방어적 오류 분기(예: 존재하지 않는 Chroma 폴더, 스키마 검증 실패)와
+  `--apply` 경로 일부다.
+- `mypy`는 `app/`·`eval/`·`scripts/` 43개 파일을 검사하며 현재 오류 0이다. 스텁이 없는
+  `sshtunnel`·`apscheduler`·`chromadb`는 `[tool.mypy.overrides]`에서 명시적으로 제외했다
+  (검사 대상에서 빼는 것이지 오류를 가리는 것이 아니다).
+- 테스트는 `asyncio.to_thread`로 넘긴 동기 I/O가 **실제로 다른 스레드에서 돌고 그동안
+  이벤트 루프가 살아 있는지**까지 확인한다(`tests/test_async_offloading.py`).
 
 테스트는 OpenAI·Chroma·MySQL·크롤링을 모두 가짜 객체로 대체하므로 **API 키도 DB도 필요 없습니다**
 (`app.deps`의 `dependency_overrides` 사용). CI(`.github/workflows/tests.yml`)도 secrets 없이 돕니다.
@@ -377,16 +388,17 @@ docker run --env-file .env -p 8000:8000 -v $(pwd)/chroma_db:/app/chroma_db arabo
 │   ├── clean_catalog.py     # 카탈로그 메타데이터 점검·정규화 (기본 dry-run)
 │   ├── catalog_stats.py     # 카탈로그 통계 (읽기 전용)
 │   └── catalog_diagnostics.py # 임베딩 공간 진단 (읽기 전용)
-├── tests/                   # pytest 396개 (API 30, 서비스 45, 재정렬 33, 저장소 SQL 23,
+├── tests/                   # pytest 526개 (API 38, 서비스·추천 60여, 재정렬 33, 저장소 SQL 23,
 │                            #  설정 15, LLM 13, 벡터 저장소 21, 적재·스케줄러 9,
-│                            #  앱 조립 13, 관측성 20, 엣지 23, 재정렬 스윕 21, 평가·정제·라벨 등)
+│                            #  앱 조립 13, 관측성 20, 비동기 오프로딩 4, 엣지 23,
+│                            #  평가 지표·하네스·카탈로그·리포트, 스크립트 CLI 등)
 ├── categories.txt           # 표준 카테고리 사전 (해시태그 필터)
 ├── main.py                  # 하위 호환 shim (`uvicorn main:app`)
 ├── requirements.txt         # 런타임 직접 의존성
-├── requirements-dev.txt     # + pytest/httpx/ruff
+├── requirements-dev.txt     # + pytest/httpx/ruff/mypy/타입 스텁
 ├── requirements-lock.txt    # 과거 pip freeze (환경 재현용)
 ├── Dockerfile               # HEALTHCHECK 포함
-├── pyproject.toml           # ruff·coverage 설정
+├── pyproject.toml           # ruff·coverage·mypy 설정
 └── .env.example
 ```
 

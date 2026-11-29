@@ -278,7 +278,21 @@ python scripts/rerank_sweep.py --lambdas 0.7,0.85,1.0 --weights 0,0.15,0.3 --k 5
 
 결과는 `eval/results.md`(사람이 읽는 표)와 `eval/results.csv`(지표별 long format)로
 떨어집니다. 측정을 못 하면 `results.md`에 **사유와 함께 "미산출"**로 남고, 0으로
-채우지 않습니다.
+채우지 않습니다. `eval_recommend.py`의 종료 코드는 측정 성공 `0`, 미산출 `2`입니다
+(라벨 없음·합성 라벨·키 없음·임베딩 차원 불일치 등은 모두 `2` + 사유).
+
+### 평가 코드 자체의 검증
+
+평가 하네스와 스크립트도 테스트합니다. 2026-11-30 기준 `pytest --cov=eval --cov=scripts`
+결과는 **1944 statement 중 43줄 미커버(97%)**이고, `eval/`·`scripts/` 전체가 아니라
+`app/`까지 합치면 98%입니다.
+
+- `eval/metrics.py`, `eval/report.py`, `eval/embedders.py`, `eval/catalog.py` — 지표 정의,
+  "미산출" 표기, 캐시, Chroma 로딩(원본 불변 포함) 단위 테스트
+- `scripts/eval_recommend.py` — `--dry-run`, 합성 라벨 거부, `--allow-synthetic` 스모크,
+  `--print-stats`, `--export-catalog`, 종료 코드
+- `scripts/catalog_stats.py`, `catalog_diagnostics.py`, `diversity_benchmark.py`,
+  `rerank_sweep.py`, `export_labels.py` — CLI 출력·가드·사본 보존
 
 ## 7. 재현성
 
@@ -291,6 +305,9 @@ python scripts/rerank_sweep.py --lambdas 0.7,0.85,1.0 --weights 0,0.15,0.3 --k 5
   라벨로 다시 돌릴 때 API 호출을 줄입니다.
 - `chroma_db/`를 열 때는 항상 임시 폴더로 복사한 사본을 엽니다. 평가가 원본을
   바꾸지 않습니다.
+- 질의 임베딩 차원이 카탈로그 임베딩 차원과 다르면 `CatalogError`로 멈춥니다. 다른
+  임베더로 만든 스냅샷을 섞으면 numpy 브로드캐스트 오류(트레이스백)로 끝나 원인을
+  알기 어려웠기 때문입니다. `eval_recommend.py`는 이 경우도 "미산출" 리포트를 남깁니다.
 
 ## 8. 한계 (지금 시점)
 
