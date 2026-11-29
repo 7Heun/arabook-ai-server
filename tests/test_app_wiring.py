@@ -80,6 +80,7 @@ class TestDependencyWiring:
         deps.reset_singletons()
         try:
             assert deps.provide_settings() is get_settings()
+            assert deps.provide_llm() is deps.provide_llm()
             assert deps.provide_repository() is deps.provide_repository()
             assert deps.provide_vector_store() is deps.provide_vector_store()
         finally:

@@ -48,6 +48,7 @@ class TestSettingsValidationWithoutEnv:
             ({"openai_timeout_seconds": 0.0}, "OPENAI_TIMEOUT_SECONDS"),
             ({"openai_max_retries": -1}, "OPENAI_MAX_RETRIES"),
             ({"http_timeout_seconds": 0.0}, "HTTP_TIMEOUT_SECONDS"),
+            ({"http_retry_total": -1}, "HTTP_RETRY_TOTAL"),
         ],
     )
     def test_invalid_direct_settings(self, kwargs, message):

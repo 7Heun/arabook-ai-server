@@ -283,7 +283,7 @@ uvicorn app.main:app --reload            # http://127.0.0.1:8000/docs
 
 ```bash
 ```bash
-pytest                                            # 395 passed
+pytest                                            # 396 passed
 pytest --cov=app                                  # 커버리지 (branch 포함 99%)
 ruff check .                                      # 린트
 ruff format --check .                             # 포맷
@@ -377,7 +377,7 @@ docker run --env-file .env -p 8000:8000 -v $(pwd)/chroma_db:/app/chroma_db arabo
 │   ├── clean_catalog.py     # 카탈로그 메타데이터 점검·정규화 (기본 dry-run)
 │   ├── catalog_stats.py     # 카탈로그 통계 (읽기 전용)
 │   └── catalog_diagnostics.py # 임베딩 공간 진단 (읽기 전용)
-├── tests/                   # pytest 395개 (API 30, 서비스 45, 재정렬 33, 저장소 SQL 23,
+├── tests/                   # pytest 396개 (API 30, 서비스 45, 재정렬 33, 저장소 SQL 23,
 │                            #  설정 15, LLM 13, 벡터 저장소 21, 적재·스케줄러 9,
 │                            #  앱 조립 13, 관측성 20, 엣지 23, 재정렬 스윕 21, 평가·정제·라벨 등)
 ├── categories.txt           # 표준 카테고리 사전 (해시태그 필터)
