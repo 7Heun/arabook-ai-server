@@ -54,6 +54,10 @@ class BookRepository:
                 charset="utf8mb4",
                 port=tunnel.local_bind_port,
                 cursorclass=pymysql.cursors.DictCursor,
+                # 접속·읽기 타임아웃이 없으면 DB가 응답하지 않을 때 핸들러가 무한 대기한다.
+                connect_timeout=settings.connect_timeout,
+                read_timeout=settings.read_timeout,
+                write_timeout=settings.read_timeout,
             )
         except Exception as exc:
             if tunnel is not None:

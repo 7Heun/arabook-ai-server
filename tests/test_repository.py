@@ -310,6 +310,7 @@ class TestConnectionLifecycle:
         from app.services import database as database_module
 
         closed = []
+        connect_kwargs = {}
 
         class Tunnel:
             local_bind_port = 1234
@@ -324,11 +325,19 @@ class TestConnectionLifecycle:
             def close(self):
                 closed.append("connection")
 
+        def connect(**kwargs):
+            connect_kwargs.update(kwargs)
+            return Connection()
+
         monkeypatch.setattr(database_module, "SSHTunnelForwarder", lambda *a, **k: Tunnel())
-        monkeypatch.setattr(database_module.pymysql, "connect", lambda **kwargs: Connection())
+        monkeypatch.setattr(database_module.pymysql, "connect", connect)
         repository = BookRepository(
             DatabaseSettings("host", 22, "user", "/key", "10.0.0.1", "user", "pw", "db")
         )
         with repository.connection() as connection:
             assert isinstance(connection, Connection)
         assert closed == ["connection", "tunnel"]
+        # DB가 응답하지 않을 때 무한 대기하지 않도록 타임아웃이 항상 전달된다.
+        assert connect_kwargs["connect_timeout"] == 10
+        assert connect_kwargs["read_timeout"] == 30
+        assert connect_kwargs["write_timeout"] == 30

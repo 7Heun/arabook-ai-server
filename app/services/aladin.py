@@ -15,6 +15,7 @@ import requests
 
 from app.core.errors import BookNotFoundError, UpstreamServiceError
 from app.domain import BestSeller, Book
+from app.services.http import DEFAULT_RETRIES, build_session
 
 logger = logging.getLogger("arabook.aladin")
 
@@ -24,11 +25,16 @@ ITEM_LIST_URL = "http://www.aladin.co.kr/ttb/api/ItemList.aspx"
 
 class AladinClient:
     def __init__(
-        self, ttbkey: str | None, timeout: float = 10.0, session: requests.Session | None = None
+        self,
+        ttbkey: str | None,
+        timeout: float = 10.0,
+        session: requests.Session | None = None,
+        retries: int = DEFAULT_RETRIES,
     ):
         self._ttbkey = ttbkey
         self._timeout = timeout
-        self._session = session or requests.Session()
+        # 조회는 멱등이므로 429/5xx에서 제한적으로 재시도한다(app/services/http.py).
+        self._session = session or build_session(retries=retries)
 
     def _get(self, url: str, params: dict[str, Any]) -> dict[str, Any]:
         if not self._ttbkey:

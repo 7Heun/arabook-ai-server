@@ -14,6 +14,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from app.core.errors import UpstreamServiceError
+from app.services.http import DEFAULT_RETRIES, build_session
 
 logger = logging.getLogger("arabook.kyobo")
 
@@ -26,10 +27,11 @@ class KyoboHashtagCrawler:
         categories_path: str | Path = "categories.txt",
         timeout: float = 10.0,
         session: requests.Session | None = None,
+        retries: int = DEFAULT_RETRIES,
     ):
         self._categories_path = Path(categories_path)
         self._timeout = timeout
-        self._session = session or requests.Session()
+        self._session = session or build_session(retries=retries)
         self._categories: list[str] | None = None
 
     def load_categories(self) -> list[str]:

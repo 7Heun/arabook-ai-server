@@ -73,6 +73,9 @@ class DatabaseSettings:
     username: str | None
     password: str | None
     database: str | None
+    #: 접속/쿼리 타임아웃(초). 없으면 pymysql 기본값(무한 대기)을 쓴다.
+    connect_timeout: int = 10
+    read_timeout: int = 30
 
     @property
     def configured(self) -> bool:
@@ -102,6 +105,8 @@ class Settings:
     chroma_collection_name: str = "books"
     categories_path: str = "categories.txt"
     http_timeout_seconds: float = 10.0
+    #: 외부 GET 재시도 횟수(최초 시도 제외). 0이면 재시도하지 않는다.
+    http_retry_total: int = 2
     scheduler_enabled: bool = True
     log_level: str = "INFO"
     # 추천 재정렬 (app/services/reranking.py). 기본값은 사전 고정값이며,
@@ -148,6 +153,10 @@ class Settings:
                 "환경 변수 HTTP_TIMEOUT_SECONDS는 0보다 커야 합니다: "
                 f"{self.http_timeout_seconds}"
             )
+        if self.http_retry_total < 0:
+            raise ConfigurationError(
+                f"환경 변수 HTTP_RETRY_TOTAL은 0 이상이어야 합니다: {self.http_retry_total}"
+            )
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -168,6 +177,7 @@ class Settings:
             http_timeout_seconds=float(
                 _env_number("HTTP_TIMEOUT_SECONDS", 10.0, float, minimum=0.1)
             ),
+            http_retry_total=int(_env_number("HTTP_RETRY_TOTAL", 2, int, minimum=0, maximum=10)),
             scheduler_enabled=_env_bool("SCHEDULER_ENABLED", True),
             log_level=_env_str("LOG_LEVEL", "INFO").upper(),
             recommend_pool_size=int(_env_number("RECOMMEND_POOL_SIZE", 20, int, minimum=1)),
@@ -191,6 +201,12 @@ class Settings:
                 username=_env_str("DB_USERNAME"),
                 password=os.getenv("DB_PASSWORD"),
                 database=_env_str("DB_DATABASE_NAME"),
+                connect_timeout=int(
+                    _env_number("DB_CONNECT_TIMEOUT_SECONDS", 10, int, minimum=1, maximum=60)
+                ),
+                read_timeout=int(
+                    _env_number("DB_READ_TIMEOUT_SECONDS", 30, int, minimum=1, maximum=600)
+                ),
             ),
         )
 

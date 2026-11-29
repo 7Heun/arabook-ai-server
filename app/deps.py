@@ -74,13 +74,21 @@ def _repository() -> BookRepository:
 @lru_cache(maxsize=1)
 def _aladin() -> AladinClient:
     settings = get_settings()
-    return AladinClient(settings.aladin_ttbkey, timeout=settings.http_timeout_seconds)
+    return AladinClient(
+        settings.aladin_ttbkey,
+        timeout=settings.http_timeout_seconds,
+        retries=settings.http_retry_total,
+    )
 
 
 @lru_cache(maxsize=1)
 def _crawler() -> KyoboHashtagCrawler:
     settings = get_settings()
-    return KyoboHashtagCrawler(settings.categories_file, timeout=settings.http_timeout_seconds)
+    return KyoboHashtagCrawler(
+        settings.categories_file,
+        timeout=settings.http_timeout_seconds,
+        retries=settings.http_retry_total,
+    )
 
 
 @lru_cache(maxsize=1)

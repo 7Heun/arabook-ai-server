@@ -25,6 +25,9 @@ def _clean_env(monkeypatch):
         "CHROMA_COLLECTION_NAME",
         "CATEGORIES_PATH",
         "HTTP_TIMEOUT_SECONDS",
+        "HTTP_RETRY_TOTAL",
+        "DB_CONNECT_TIMEOUT_SECONDS",
+        "DB_READ_TIMEOUT_SECONDS",
         "LOG_LEVEL",
         "RECOMMEND_POOL_SIZE",
         "RECOMMEND_CATEGORY_WEIGHT",
@@ -145,3 +148,38 @@ def test_settings_are_cached_until_reset(monkeypatch):
     assert get_settings() is first
     reset_settings_cache()
     assert get_settings().openai_chat_model == "gpt-4o-mini"
+
+
+def test_http_retry_and_db_timeouts_have_defaults():
+    settings = Settings.from_env()
+    assert settings.http_retry_total == 2
+    assert settings.database.connect_timeout == 10
+    assert settings.database.read_timeout == 30
+
+
+def test_http_retry_and_db_timeouts_can_be_overridden(monkeypatch):
+    monkeypatch.setenv("HTTP_RETRY_TOTAL", "0")
+    monkeypatch.setenv("DB_CONNECT_TIMEOUT_SECONDS", "3")
+    monkeypatch.setenv("DB_READ_TIMEOUT_SECONDS", "5")
+    settings = Settings.from_env()
+    assert settings.http_retry_total == 0
+    assert settings.database.connect_timeout == 3
+    assert settings.database.read_timeout == 5
+
+
+@pytest.mark.parametrize(
+    "name, value",
+    [
+        ("HTTP_RETRY_TOTAL", "-1"),
+        ("HTTP_RETRY_TOTAL", "11"),
+        ("DB_CONNECT_TIMEOUT_SECONDS", "0"),
+        ("DB_CONNECT_TIMEOUT_SECONDS", "61"),
+        ("DB_READ_TIMEOUT_SECONDS", "0"),
+        ("DB_READ_TIMEOUT_SECONDS", "601"),
+    ],
+)
+def test_new_numeric_settings_are_validated(monkeypatch, name, value):
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ConfigurationError) as caught:
+        Settings.from_env()
+    assert name in str(caught.value)
