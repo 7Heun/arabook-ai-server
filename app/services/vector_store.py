@@ -124,7 +124,9 @@ class BookVectorStore:
         try:
             await asyncio.to_thread(self.collection.delete, ids=[isbn])
         except Exception as exc:
-            raise ServiceUnavailableError(f"벡터 저장소에서 책을 삭제하지 못했습니다: {exc}") from exc
+            raise ServiceUnavailableError(
+                f"벡터 저장소에서 책을 삭제하지 못했습니다: {exc}"
+            ) from exc
         return DELETED_MESSAGE
 
     async def get_book(self, isbn: str) -> dict[str, Any]:
@@ -171,7 +173,9 @@ class BookVectorStore:
         records: list[dict[str, Any]] = []
         for index, metadata in enumerate(metadatas):
             distance = distances[index] if index < len(distances) else None
-            vector = embeddings[index] if embeddings is not None and index < len(embeddings) else None
+            vector = (
+                embeddings[index] if embeddings is not None and index < len(embeddings) else None
+            )
             records.append(
                 {
                     "metadata": metadata or {},
@@ -181,7 +185,9 @@ class BookVectorStore:
             )
         return records
 
-    async def find_nearest(self, embedding: list[float], n_results: int = 1) -> dict[str, Any] | None:
+    async def find_nearest(
+        self, embedding: list[float], n_results: int = 1
+    ) -> dict[str, Any] | None:
         """가장 가까운 책 1권의 메타데이터(기존 동작 유지)."""
         records = await self.find_candidates(embedding, n_results=n_results)
         if not records:

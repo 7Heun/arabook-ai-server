@@ -202,9 +202,7 @@ def test_apply_writes_copy_and_leaves_source_untouched(chroma_source, tmp_path):
     before = _sha(source_file)
     target = tmp_path / "clean"
 
-    exit_code = clean_catalog.main(
-        ["--db", str(chroma_source), "--apply", "--out-db", str(target)]
-    )
+    exit_code = clean_catalog.main(["--db", str(chroma_source), "--apply", "--out-db", str(target)])
     assert exit_code == 0
     assert _sha(source_file) == before  # 원본은 그대로
 

@@ -116,9 +116,7 @@ class BookRepository:
                 rows = cursor.fetchall()
         return {row["isbn"]: row["book_id"] for row in rows if row.get("isbn")}
 
-    def get_recent_recommended_isbns(
-        self, member_id: int | str, days: int = 30
-    ) -> list[str]:
+    def get_recent_recommended_isbns(self, member_id: int | str, days: int = 30) -> list[str]:
         """최근 `days`일 안에 이 회원에게 추천한 책의 ISBN.
 
         추천에서 "이미 본 책"을 빼기 위한 목록이다. `daily_book_id_recommendations`는
@@ -204,14 +202,18 @@ class BookRepository:
                     row = cursor.fetchone()
                     book_id = row["book_id"] if row else None
                     if book_id is None:
-                        raise ServiceUnavailableError("책 정보를 저장했지만 book_id를 찾지 못했습니다.")
+                        raise ServiceUnavailableError(
+                            "책 정보를 저장했지만 book_id를 찾지 못했습니다."
+                        )
 
                     for hashtag in hashtags:
                         cursor.execute(
                             "INSERT INTO hashtags (name) VALUES (%s) ON DUPLICATE KEY UPDATE name = VALUES(name)",
                             (hashtag,),
                         )
-                        cursor.execute("SELECT hashtag_id FROM hashtags WHERE name = %s", (hashtag,))
+                        cursor.execute(
+                            "SELECT hashtag_id FROM hashtags WHERE name = %s", (hashtag,)
+                        )
                         hashtag_row = cursor.fetchone()
                         if hashtag_row is None:
                             continue
@@ -251,7 +253,9 @@ class BookRepository:
                 connection.rollback()
                 raise ServiceUnavailableError(f"책 정보 저장에 실패했습니다: {exc}") from exc
 
-    def save_recommendation(self, member_id: int | str, book_id: int, recommendation_date: Any) -> None:
+    def save_recommendation(
+        self, member_id: int | str, book_id: int, recommendation_date: Any
+    ) -> None:
         with self._connection() as connection:
             try:
                 with connection.cursor() as cursor:

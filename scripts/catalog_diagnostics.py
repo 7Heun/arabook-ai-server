@@ -133,7 +133,9 @@ def format_markdown(result: dict, source: str) -> str:
     for row in result["hub"]:
         lines.append(f"| {row['title'][:40]} | {row['count']} |")
     lines.append("")
-    lines.append(f"## 최근접 이웃과 서브카테고리가 전혀 겹치지 않는 책 ({len(result['no_shared_category'])}권)")
+    lines.append(
+        f"## 최근접 이웃과 서브카테고리가 전혀 겹치지 않는 책 ({len(result['no_shared_category'])}권)"
+    )
     lines.append("")
     if result["no_shared_category"]:
         lines.append("| 제목 | 서브카테고리 | 최근접 이웃 | 유사도 |")

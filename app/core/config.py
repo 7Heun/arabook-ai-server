@@ -55,9 +55,7 @@ def _env_number(
     try:
         value = cast(raw)
     except (TypeError, ValueError) as exc:
-        raise ConfigurationError(
-            f"환경 변수 {name} 값을 숫자로 읽을 수 없습니다: {raw!r}"
-        ) from exc
+        raise ConfigurationError(f"환경 변수 {name} 값을 숫자로 읽을 수 없습니다: {raw!r}") from exc
     if minimum is not None and value < minimum:
         raise ConfigurationError(f"환경 변수 {name}는 {minimum} 이상이어야 합니다: {value}")
     if maximum is not None and value > maximum:
@@ -143,8 +141,7 @@ class Settings:
             )
         if self.openai_max_retries < 0:
             raise ConfigurationError(
-                "환경 변수 OPENAI_MAX_RETRIES는 0 이상이어야 합니다: "
-                f"{self.openai_max_retries}"
+                "환경 변수 OPENAI_MAX_RETRIES는 0 이상이어야 합니다: " f"{self.openai_max_retries}"
             )
         if self.http_timeout_seconds <= 0:
             raise ConfigurationError(
@@ -157,9 +154,7 @@ class Settings:
         return cls(
             openai_api_key=_env_str("OPENAI_API_KEY"),
             openai_chat_model=_env_str("OPENAI_CHAT_MODEL", "gpt-4"),
-            openai_embedding_model=_env_str(
-                "OPENAI_EMBEDDING_MODEL", "text-embedding-ada-002"
-            ),
+            openai_embedding_model=_env_str("OPENAI_EMBEDDING_MODEL", "text-embedding-ada-002"),
             openai_timeout_seconds=float(
                 _env_number("OPENAI_TIMEOUT_SECONDS", 20.0, float, minimum=0.1)
             ),
@@ -187,7 +182,9 @@ class Settings:
             ),
             database=DatabaseSettings(
                 ssh_host=_env_str("SSH_TUNNEL_HOST_ADDRESS"),
-                ssh_port=int(_env_number("SSH_TUNNEL_HOST_PORT", 22, int, minimum=1, maximum=65535)),
+                ssh_port=int(
+                    _env_number("SSH_TUNNEL_HOST_PORT", 22, int, minimum=1, maximum=65535)
+                ),
                 ssh_username=_env_str("SSH_USERNAME"),
                 ssh_private_key=_env_str("SSH_PRIVATE_KEY"),
                 mysql_host=_env_str("MYSQL_SERVER_HOST"),

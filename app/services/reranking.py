@@ -66,9 +66,7 @@ class RankingWeights:
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.category_weight <= 1.0:
-            raise ValueError(
-                f"category_weight는 0~1이어야 합니다: {self.category_weight}"
-            )
+            raise ValueError(f"category_weight는 0~1이어야 합니다: {self.category_weight}")
         if not 0.0 < self.mmr_lambda <= 1.0:
             raise ValueError(f"mmr_lambda는 0보다 크고 1 이하여야 합니다: {self.mmr_lambda}")
         if self.pool_size < 1:
@@ -234,10 +232,7 @@ def mmr_rank(
         best_score = float("-inf")
         for index, candidate in enumerate(remaining):
             redundancy = max(
-                (
-                    jaccard(candidate.sub_categories, chosen.sub_categories)
-                    for chosen in selected
-                ),
+                (jaccard(candidate.sub_categories, chosen.sub_categories) for chosen in selected),
                 default=0.0,
             )
             score = weights.mmr_lambda * relevance[index] - weights.diversity_weight * redundancy

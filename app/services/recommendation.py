@@ -186,9 +186,7 @@ class RecommendationService:
         limit = max(1, min(int(limit), MAX_RECOMMEND_LIMIT))
         preferences = await asyncio.to_thread(self._repository.get_member_preferences, member_id)
         if not preferences:
-            return RecommendationList(
-                member_id=member_id, limit=limit, message=NO_PREFERENCES
-            )
+            return RecommendationList(member_id=member_id, limit=limit, message=NO_PREFERENCES)
 
         excluded = (
             await self._excluded_isbns(member_id)
@@ -244,7 +242,9 @@ class RecommendationService:
         embedding = await self._embedder.embed_query(" ".join(preferences))
         # 한 번에 가져올 후보 수. 풀 크기보다 큰 권수를 요청하면(pool_size < limit)
         # 후보가 모자라 요청한 권수를 채우지 못하므로, 요청 권수만큼은 가져온다.
-        pool_size = self._weights.pool_size if limit is None else max(self._weights.pool_size, limit)
+        pool_size = (
+            self._weights.pool_size if limit is None else max(self._weights.pool_size, limit)
+        )
         records = await self._store.find_candidates(embedding, n_results=pool_size)
         candidates = build_candidates(records, query_embedding=embedding)
         if records and not candidates:
@@ -310,7 +310,9 @@ class RecommendationService:
                     isbn=candidate.isbn,
                     title=candidate.title,
                     sub_categories=sorted(candidate.sub_categories),
-                    main_category=(str(metadata.get("mainCategory")) if metadata.get("mainCategory") else None),
+                    main_category=(
+                        str(metadata.get("mainCategory")) if metadata.get("mainCategory") else None
+                    ),
                     author=(str(metadata.get("author")) if metadata.get("author") else None),
                     similarity=round(candidate.similarity, 6),
                     category_overlap=round(

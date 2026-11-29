@@ -148,9 +148,7 @@ class TestIngestion:
         crawler = Crawler(calls, hashtags=["스릴러", "장편소설"])
         classifier = Classifier(calls)
         repository = Repository(calls)
-        service = _ingestion(
-            calls, crawler=crawler, classifier=classifier, repository=repository
-        )
+        service = _ingestion(calls, crawler=crawler, classifier=classifier, repository=repository)
 
         message = await service.ensure_book(BOOK.isbn)
 
@@ -169,9 +167,7 @@ class TestIngestion:
 
     async def test_classification_failure_does_not_write(self):
         calls: list[str] = []
-        service = _ingestion(
-            calls, classifier=Classifier(calls, error=UpstreamServiceError("llm"))
-        )
+        service = _ingestion(calls, classifier=Classifier(calls, error=UpstreamServiceError("llm")))
         with pytest.raises(UpstreamServiceError):
             await service.ensure_book(BOOK.isbn)
         assert "repository:insert" not in calls
@@ -199,7 +195,10 @@ class _Recommendation:
 class TestUpdateBestSellers:
     async def test_known_books_are_skipped_and_rows_still_written(self):
         calls: list[str] = []
-        best_sellers = [BestSeller(book=BOOK, best_rank=1), BestSeller(book=OTHER_BOOK, best_rank=2)]
+        best_sellers = [
+            BestSeller(book=BOOK, best_rank=1),
+            BestSeller(book=OTHER_BOOK, best_rank=2),
+        ]
         repository = Repository(calls, known={BOOK.isbn})
         jobs = ScheduledJobs(
             repository,
@@ -218,7 +217,10 @@ class TestUpdateBestSellers:
 
     async def test_one_failed_book_does_not_stop_the_batch(self):
         calls: list[str] = []
-        best_sellers = [BestSeller(book=BOOK, best_rank=1), BestSeller(book=OTHER_BOOK, best_rank=2)]
+        best_sellers = [
+            BestSeller(book=BOOK, best_rank=1),
+            BestSeller(book=OTHER_BOOK, best_rank=2),
+        ]
 
         class FlakyAladin(Aladin):
             def get_book_by_isbn(self, isbn):

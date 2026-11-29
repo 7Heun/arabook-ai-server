@@ -63,9 +63,7 @@ async def ready(
         checks["vector_store"] = "unavailable"
         is_ready = False
 
-    checks["database"] = (
-        "configured" if settings.database.configured else "not_configured"
-    )
+    checks["database"] = "configured" if settings.database.configured else "not_configured"
 
     if not is_ready:
         response.status_code = 503

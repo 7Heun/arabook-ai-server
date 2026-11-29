@@ -95,7 +95,12 @@ def render_markdown(
 
     lines.append("## 커버리지 · 다양성")
     lines.append("")
-    header2 = ["variant"] + [f"Coverage@{k}" for k in ks] + [f"서브카테고리 종류@{k}" for k in ks] + [f"정규화 엔트로피@{k}" for k in ks]
+    header2 = (
+        ["variant"]
+        + [f"Coverage@{k}" for k in ks]
+        + [f"서브카테고리 종류@{k}" for k in ks]
+        + [f"정규화 엔트로피@{k}" for k in ks]
+    )
     lines.append("| " + " | ".join(header2) + " |")
     lines.append("|" + "|".join(["---"] * len(header2)) + "|")
     for result in results.values():
@@ -129,9 +134,7 @@ def render_markdown(
         "- 표본이 작으면(사용자 수십 명 이하) 지표 차이는 노이즈일 수 있습니다. "
         "변형 간 차이를 주장하려면 사용자 단위 부트스트랩 신뢰구간을 함께 보세요."
     )
-    lines.append(
-        "- Precision@k의 분모는 k입니다. 카탈로그가 k보다 작으면 값이 낮게 나옵니다."
-    )
+    lines.append("- Precision@k의 분모는 k입니다. 카탈로그가 k보다 작으면 값이 낮게 나옵니다.")
     lines.append(
         "- 이 표는 오프라인 지표입니다. 실제 서비스 품질은 클릭/대여/구매 같은 "
         "온라인 지표로 따로 확인해야 합니다."
@@ -176,13 +179,63 @@ def write_csv(results: dict[str, VariantResult], path: str | Path, ks: Sequence[
         writer.writerow(["variant", "metric", "k", "value", "n"])
         for result in results.values():
             for k in ks:
-                writer.writerow([result.key, "recall", k, _csv(result.aggregate["recall"][k]["value"]), result.aggregate["recall"][k]["n"]])
-                writer.writerow([result.key, "precision", k, _csv(result.aggregate["precision"][k]["value"]), result.aggregate["precision"][k]["n"]])
-                writer.writerow([result.key, "ndcg", k, _csv(result.aggregate["ndcg"][k]["value"]), result.aggregate["ndcg"][k]["n"]])
-                writer.writerow([result.key, "distinct_categories", k, _csv(result.aggregate["distinct_categories"][k]["value"]), result.aggregate["distinct_categories"][k]["n"]])
-                writer.writerow([result.key, "entropy", k, _csv(result.aggregate["entropy"][k]["value"]), result.aggregate["entropy"][k]["n"]])
-                writer.writerow([result.key, "coverage", k, f"{result.coverage[k]:.6f}", len(result.ranked)])
-            writer.writerow([result.key, "mrr", "", _csv(result.aggregate["mrr"]["value"]), result.aggregate["mrr"]["n"]])
+                writer.writerow(
+                    [
+                        result.key,
+                        "recall",
+                        k,
+                        _csv(result.aggregate["recall"][k]["value"]),
+                        result.aggregate["recall"][k]["n"],
+                    ]
+                )
+                writer.writerow(
+                    [
+                        result.key,
+                        "precision",
+                        k,
+                        _csv(result.aggregate["precision"][k]["value"]),
+                        result.aggregate["precision"][k]["n"],
+                    ]
+                )
+                writer.writerow(
+                    [
+                        result.key,
+                        "ndcg",
+                        k,
+                        _csv(result.aggregate["ndcg"][k]["value"]),
+                        result.aggregate["ndcg"][k]["n"],
+                    ]
+                )
+                writer.writerow(
+                    [
+                        result.key,
+                        "distinct_categories",
+                        k,
+                        _csv(result.aggregate["distinct_categories"][k]["value"]),
+                        result.aggregate["distinct_categories"][k]["n"],
+                    ]
+                )
+                writer.writerow(
+                    [
+                        result.key,
+                        "entropy",
+                        k,
+                        _csv(result.aggregate["entropy"][k]["value"]),
+                        result.aggregate["entropy"][k]["n"],
+                    ]
+                )
+                writer.writerow(
+                    [result.key, "coverage", k, f"{result.coverage[k]:.6f}", len(result.ranked)]
+                )
+            writer.writerow(
+                [
+                    result.key,
+                    "mrr",
+                    "",
+                    _csv(result.aggregate["mrr"]["value"]),
+                    result.aggregate["mrr"]["n"],
+                ]
+            )
 
 
 def _csv(value: Any) -> str:

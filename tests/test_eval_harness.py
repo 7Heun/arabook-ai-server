@@ -77,7 +77,9 @@ def test_category_filter_restricts_candidates(catalog):
 
 def test_category_filter_falls_back_when_no_overlap(catalog):
     results = evaluate(
-        labels=_labels([{"member_id": 1, "preferences": ["없는카테고리"], "relevant_isbns": ["a"]}]),
+        labels=_labels(
+            [{"member_id": 1, "preferences": ["없는카테고리"], "relevant_isbns": ["a"]}]
+        ),
         catalog=catalog,
         embedder=FixedEmbedder([1.0, 0.0]),
         variant_keys=["category_filter"],

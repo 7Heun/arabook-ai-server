@@ -176,7 +176,9 @@ def load_catalog_from_chroma(
     try:
         import chromadb  # 지역 import: 평가 CLI에서만 필요
     except ImportError as exc:  # pragma: no cover - 환경 의존
-        raise CatalogError("chromadb가 설치되어 있지 않습니다: pip install -r requirements.txt") from exc
+        raise CatalogError(
+            "chromadb가 설치되어 있지 않습니다: pip install -r requirements.txt"
+        ) from exc
 
     temp_dir: str | None = None
     target = chroma_path
@@ -190,9 +192,7 @@ def load_catalog_from_chroma(
         try:
             collection = client.get_collection(collection_name)
         except Exception as exc:  # chroma는 컬렉션이 없으면 예외를 던진다
-            raise CatalogError(
-                f"컬렉션 '{collection_name}'을(를) 찾을 수 없습니다: {exc}"
-            ) from exc
+            raise CatalogError(f"컬렉션 '{collection_name}'을(를) 찾을 수 없습니다: {exc}") from exc
 
         payload = collection.get(include=["metadatas", "documents", "embeddings"])
         ids: list[str] = list(payload.get("ids") or [])
@@ -220,7 +220,9 @@ def load_catalog_from_chroma(
 
     if not items:
         raise CatalogError(f"컬렉션 '{collection_name}'이(가) 비어 있습니다: {chroma_path}")
-    return Catalog(items=items, source=f"chroma:{chroma_path}", collection=collection_name, dimension=dimension)
+    return Catalog(
+        items=items, source=f"chroma:{chroma_path}", collection=collection_name, dimension=dimension
+    )
 
 
 def catalog_statistics(catalog: Catalog) -> dict[str, Any]:
@@ -236,9 +238,7 @@ def catalog_statistics(catalog: Catalog) -> dict[str, Any]:
         sub_counter.update(item.sub_categories)
         hashtag_counter.update(item.hashtags)
 
-    multi_valued_main = [
-        item.isbn for item in catalog.items if "," in item.main_category
-    ]
+    multi_valued_main = [item.isbn for item in catalog.items if "," in item.main_category]
     no_sub_category = [item.isbn for item in catalog.items if not item.sub_categories]
     no_description = [item.isbn for item in catalog.items if not item.description.strip()]
     duplicate_isbns = [isbn for isbn, count in Counter(catalog.isbns).items() if count > 1]

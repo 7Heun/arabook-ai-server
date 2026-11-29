@@ -367,7 +367,9 @@ def validate_payload(payload: Any, schema: Mapping[str, Any]) -> list[str]:
                 for index, item in enumerate(value):
                     walk(item, items, f"{path}[{index}]")
             if "minItems" in node and len(value) < node["minItems"]:
-                errors.append(f"{path}: 최소 {node['minItems']}개가 필요합니다 (현재 {len(value)}개)")
+                errors.append(
+                    f"{path}: 최소 {node['minItems']}개가 필요합니다 (현재 {len(value)}개)"
+                )
 
     walk(payload, schema, "$")
     return errors
@@ -423,11 +425,7 @@ def load_catalog_isbns(catalog_path: str | None) -> set[str] | None:
 
     path = Path(catalog_path)
     try:
-        catalog = (
-            load_catalog_from_json(path)
-            if path.is_file()
-            else load_catalog_from_chroma(path)
-        )
+        catalog = load_catalog_from_json(path) if path.is_file() else load_catalog_from_chroma(path)
     except (CatalogError, OSError) as exc:
         raise LabelExportError(
             f"카탈로그를 읽지 못했습니다: {exc}\n"
@@ -443,9 +441,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "예시:\n"
-            '  python scripts/export_labels.py --since 2026-09-01 --until 2026-12-01 \\\n'
+            "  python scripts/export_labels.py --since 2026-09-01 --until 2026-12-01 \\\n"
             '      --action "table=rentals,member=member_id,book=book_id,time=rented_at,weight=2" \\\n'
-            '      --exclude-recommended --out eval/labels.json\n'
+            "      --exclude-recommended --out eval/labels.json\n"
         ),
     )
     parser.add_argument("--since", required=True, help="행동 수집 시작 (YYYY-MM-DD, 포함)")
@@ -462,7 +460,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="추천으로 노출된 (회원, ISBN)을 정답에서 제외 (노출 편향 완화)",
     )
-    parser.add_argument("--catalog", default="chroma_db", help="카탈로그(chroma_db 또는 JSON). 기본 chroma_db")
+    parser.add_argument(
+        "--catalog", default="chroma_db", help="카탈로그(chroma_db 또는 JSON). 기본 chroma_db"
+    )
     parser.add_argument(
         "--no-catalog-filter",
         action="store_true",
@@ -478,7 +478,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=1,
         help="사용자를 남길 최소 정답 수 (기본 1). 0이면 정답 없는 사용자도 남긴다",
     )
-    parser.add_argument("--print", dest="print_only", action="store_true", help="파일을 쓰지 않고 출력만")
+    parser.add_argument(
+        "--print", dest="print_only", action="store_true", help="파일을 쓰지 않고 출력만"
+    )
     return parser.parse_args(argv)
 
 
@@ -510,9 +512,7 @@ def run(args: argparse.Namespace) -> int:
         preferences = load_preferences(repository)
         actions = load_actions(repository, sources, args.since, args.until)
         excluded = (
-            load_exposed(repository, args.since, args.until)
-            if args.exclude_recommended
-            else []
+            load_exposed(repository, args.since, args.until) if args.exclude_recommended else []
         )
     except AppError as exc:
         print(f"DB 조회에 실패했습니다: {exc.message}", file=sys.stderr)

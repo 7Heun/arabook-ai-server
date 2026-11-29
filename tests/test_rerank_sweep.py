@@ -80,9 +80,7 @@ class TestEvaluateSetting:
     def test_metrics_are_in_range(self):
         catalog = _catalog()
         queries = build_queries(catalog, "book")
-        result, rankings = evaluate_setting(
-            catalog, queries, "book", Setting(0.15, 0.85), k=3
-        )
+        result, rankings = evaluate_setting(catalog, queries, "book", Setting(0.15, 0.85), k=3)
         assert len(rankings) == len(queries)
         assert all(len(ranking) == 3 for ranking in rankings.values())
         assert 0.0 <= result.coverage <= 1.0

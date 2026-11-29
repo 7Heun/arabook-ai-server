@@ -189,8 +189,7 @@ class CleanPlan:
             if any(change.startswith(f"{MAIN_CATEGORY}:") for change in fix.changes):
                 main_changed += 1
             if any(
-                change.startswith((f"{SUB_CATEGORY}:", f"{HASHTAGS}:"))
-                for change in fix.changes
+                change.startswith((f"{SUB_CATEGORY}:", f"{HASHTAGS}:")) for change in fix.changes
             ):
                 list_changed += 1
         return {"multi_valued_main_category": main_changed, "normalized_list": list_changed}
@@ -273,9 +272,7 @@ def plan_cleanup(entries: Sequence[CatalogEntry], source: str = "") -> CleanPlan
                 )
             )
 
-    issues["duplicate_isbn"] = [
-        isbn for isbn, count in seen_isbn.items() if count > 1
-    ]
+    issues["duplicate_isbn"] = [isbn for isbn, count in seen_isbn.items() if count > 1]
     plan.issues = {key: value for key, value in issues.items() if value}
     return plan
 
@@ -293,9 +290,7 @@ def copy_database(source: str | Path, target: str | Path, force: bool = False) -
         raise CatalogCleanError(f"원본 Chroma 폴더가 아닙니다: {source}")
     if target.exists():
         if not force:
-            raise CatalogCleanError(
-                f"대상 경로가 이미 있습니다: {target} (덮어쓰려면 --force)"
-            )
+            raise CatalogCleanError(f"대상 경로가 이미 있습니다: {target} (덮어쓰려면 --force)")
         shutil.rmtree(target)
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(source, target)
@@ -390,8 +385,12 @@ def format_markdown(plan: CleanPlan, applied_to: str | None = None) -> str:
     lines.append("## 정규화 규칙")
     lines.append("")
     lines.append("- `mainCategory`: 쉼표로 여러 값이 오면 **첫 값만** 남긴다(대분류는 하나).")
-    lines.append("- 목록 필드(`subCategory`, `hashtags`): 공백 정리, 빈 항목 제거, 중복 제거(순서 유지).")
-    lines.append("- 원본 파일은 수정하지 않는다. 반영하려면 `--apply --out-db <사본 경로>`로 쓴 뒤 사람이 교체한다.")
+    lines.append(
+        "- 목록 필드(`subCategory`, `hashtags`): 공백 정리, 빈 항목 제거, 중복 제거(순서 유지)."
+    )
+    lines.append(
+        "- 원본 파일은 수정하지 않는다. 반영하려면 `--apply --out-db <사본 경로>`로 쓴 뒤 사람이 교체한다."
+    )
     lines.append("")
     return "\n".join(lines)
 
@@ -403,7 +402,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--collection", default="books")
     parser.add_argument("--apply", action="store_true", help="정규화 결과를 --out-db 사본에 쓴다")
     parser.add_argument("--out-db", default=None, help="적용 대상 사본 경로 (--apply 시 필수)")
-    parser.add_argument("--force", action="store_true", help="--out-db 경로가 있으면 지우고 다시 만든다")
+    parser.add_argument(
+        "--force", action="store_true", help="--out-db 경로가 있으면 지우고 다시 만든다"
+    )
     parser.add_argument("--out", default=None, help="리포트 저장 경로 (.md)")
     parser.add_argument("--json", action="store_true", help="리포트를 JSON으로 출력")
     return parser.parse_args(argv)
@@ -416,9 +417,7 @@ def run(args: argparse.Namespace) -> int:
     applied_to: str | None = None
     if args.apply:
         if not args.out_db:
-            raise CatalogCleanError(
-                "--apply에는 --out-db가 필요합니다. 원본은 수정하지 않습니다."
-            )
+            raise CatalogCleanError("--apply에는 --out-db가 필요합니다. 원본은 수정하지 않습니다.")
         applied_to = str(copy_database(args.db, args.out_db, force=args.force))
         written = apply_plan(plan, applied_to, collection_name=args.collection)
         print(f"사본에 적용: {applied_to} ({written}권)")

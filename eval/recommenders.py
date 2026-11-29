@@ -71,15 +71,14 @@ class VectorIndex:
         if not pref:
             return np.zeros(len(self.isbns), dtype="float32")
         return np.asarray(
-            [
-                len(pref & set(item.sub_categories)) / len(pref)
-                for item in self.catalog.items
-            ],
+            [len(pref & set(item.sub_categories)) / len(pref) for item in self.catalog.items],
             dtype="float32",
         )
 
     def top_indices(self, scores: np.ndarray, limit: int, ascending: bool) -> list[int]:
-        order = np.argsort(scores, kind="stable") if ascending else np.argsort(-scores, kind="stable")
+        order = (
+            np.argsort(scores, kind="stable") if ascending else np.argsort(-scores, kind="stable")
+        )
         return [int(i) for i in order[:limit]]
 
     def as_isbns(self, indices: Sequence[int]) -> list[str]:
@@ -216,7 +215,9 @@ VARIANT_REGISTRY = {
 }
 
 
-def build_recommenders(index: VectorIndex, keys: Sequence[str], alpha: float = 0.15) -> list[Recommender]:
+def build_recommenders(
+    index: VectorIndex, keys: Sequence[str], alpha: float = 0.15
+) -> list[Recommender]:
     recommenders: list[Recommender] = []
     for key in keys:
         if key not in VARIANT_REGISTRY:

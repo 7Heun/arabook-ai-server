@@ -124,9 +124,7 @@ def _subset(catalog: Catalog, allowed: frozenset[str] | None) -> Catalog:
     )
 
 
-def _category_hit(
-    ranked: Sequence[str], preferences: Sequence[str], catalog: Catalog
-) -> float:
+def _category_hit(ranked: Sequence[str], preferences: Sequence[str], catalog: Catalog) -> float:
     """Top-k 중 선호 서브카테고리와 겹치는 책의 비율."""
     if not ranked:
         return 0.0
@@ -207,9 +205,7 @@ def _compare_to_current(
     rankings: dict[str, list[str]],
     current: dict[str, list[str]],
 ) -> float:
-    overlaps = [
-        _jaccard(rankings[name], current[name]) for name in rankings if name in current
-    ]
+    overlaps = [_jaccard(rankings[name], current[name]) for name in rankings if name in current]
     return sum(overlaps) / len(overlaps) if overlaps else 0.0
 
 
@@ -265,9 +261,13 @@ def render_markdown(
     )
     lines.append("")
     lines.append(f"- 실행: `{command}`")
-    lines.append(f"- 카탈로그: `{catalog.source}` / {len(catalog.items)}권 / 컬렉션 `{catalog.collection}`")
+    lines.append(
+        f"- 카탈로그: `{catalog.source}` / {len(catalog.items)}권 / 컬렉션 `{catalog.collection}`"
+    )
     lines.append(f"- k = {k}, mmr_lambda ∈ {list(lambdas)}, category_weight ∈ {list(weights)}")
-    lines.append(f"- 현재 운영값: category_weight={CURRENT_WEIGHT}, mmr_lambda={CURRENT_LAMBDA} (표에서 `*`)")
+    lines.append(
+        f"- 현재 운영값: category_weight={CURRENT_WEIGHT}, mmr_lambda={CURRENT_LAMBDA} (표에서 `*`)"
+    )
     lines.append(
         "- `chroma_db` 원본 불변: "
         + ("파일 md5 실행 전후 동일" if md5_before == md5_after else "**변경 감지됨**")
@@ -275,7 +275,9 @@ def render_markdown(
     lines.append("")
     lines.append("## 읽는 법")
     lines.append("")
-    lines.append("- `distinct`·`entropy`는 다양성, `mean_sim`은 질의-도서 코사인(관련도 대리값)이다.")
+    lines.append(
+        "- `distinct`·`entropy`는 다양성, `mean_sim`은 질의-도서 코사인(관련도 대리값)이다."
+    )
     lines.append(
         "- `cat_hit`는 선호 서브카테고리와 겹치는 책의 비율이다. `category_weight`가 커지면 "
         "**구조적으로** 올라가므로, 이 값만으로 가중치를 고르면 순환 논리다."
@@ -290,7 +292,9 @@ def render_markdown(
         results = results_by_mode.get(mode)
         if not results:
             continue
-        title = "책 임베딩 질의 (자기 자신 제외)" if mode == "book" else "서브카테고리 평균 임베딩 질의"
+        title = (
+            "책 임베딩 질의 (자기 자신 제외)" if mode == "book" else "서브카테고리 평균 임베딩 질의"
+        )
         lines.append(f"## 질의 모드 `{mode}` — {title}")
         lines.append("")
         lines.append(
@@ -301,7 +305,9 @@ def render_markdown(
         baseline = next((item for item in results if item.is_current), None)
         for result in results:
             mark = " *" if result.is_current else ""
-            sim_direction = _direction(result.mean_similarity, baseline.mean_similarity) if baseline else ""
+            sim_direction = (
+                _direction(result.mean_similarity, baseline.mean_similarity) if baseline else ""
+            )
             lines.append(
                 f"| {result.setting.category_weight:.2f}{mark} | {result.setting.mmr_lambda:.2f} "
                 f"| {result.distinct:.2f} | {result.entropy:.3f} "
@@ -313,10 +319,16 @@ def render_markdown(
 
     lines.append("## 한계")
     lines.append("")
-    lines.append("- 라벨이 없어 '어느 설정이 더 좋은 추천인가'는 이 표로 답할 수 없다. trade-off의 위치만 보여 준다.")
+    lines.append(
+        "- 라벨이 없어 '어느 설정이 더 좋은 추천인가'는 이 표로 답할 수 없다. trade-off의 위치만 보여 준다."
+    )
     lines.append("- 카탈로그 30권: 커버리지·다양성은 표본이 작아 1~2권 차이도 크게 보인다.")
-    lines.append("- 대리 질의(책 임베딩/카테고리 평균)는 운영 질의(서브카테고리 이름 임베딩)와 조건이 다르다.")
-    lines.append("- `pool_size`는 카탈로그 전체(30)로 두었다. 운영 기본값 20과 다르다(30권에서는 차이가 없다).")
+    lines.append(
+        "- 대리 질의(책 임베딩/카테고리 평균)는 운영 질의(서브카테고리 이름 임베딩)와 조건이 다르다."
+    )
+    lines.append(
+        "- `pool_size`는 카탈로그 전체(30)로 두었다. 운영 기본값 20과 다르다(30권에서는 차이가 없다)."
+    )
     lines.append("")
     return "\n".join(lines)
 

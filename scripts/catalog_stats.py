@@ -55,7 +55,9 @@ def statistics(items: list[dict[str, str]]) -> dict:
         subs.update(_split(item.get("subCategory")))
         tags.update(_split(item.get("hashtags")))
     multi_main = [item.get("isbn", "") for item in items if "," in item.get("mainCategory", "")]
-    no_desc = [item.get("isbn", "") for item in items if not (item.get("chroma:document") or "").strip()]
+    no_desc = [
+        item.get("isbn", "") for item in items if not (item.get("chroma:document") or "").strip()
+    ]
     return {
         "n_items": len(items),
         "main_categories": main.most_common(),
@@ -67,13 +69,21 @@ def statistics(items: list[dict[str, str]]) -> dict:
         "top_hashtags": tags.most_common(10),
         "no_description": no_desc,
         "avg_sub_per_book": (
-            sum(len(_split(item.get("subCategory"))) for item in items) / len(items) if items else 0.0
+            sum(len(_split(item.get("subCategory"))) for item in items) / len(items)
+            if items
+            else 0.0
         ),
     }
 
 
 def format_markdown(stats: dict, source: str) -> str:
-    lines = ["# 카탈로그 구성 통계", "", f"- 출처: `{source}`", f"- 도서 수: **{stats['n_items']}권**", ""]
+    lines = [
+        "# 카탈로그 구성 통계",
+        "",
+        f"- 출처: `{source}`",
+        f"- 도서 수: **{stats['n_items']}권**",
+        "",
+    ]
     lines.append("| 대분류 라벨 | 권수 |")
     lines.append("|---|---|")
     for label, count in stats["main_categories"]:

@@ -107,9 +107,7 @@ def load_labels(path: str | Path) -> LabelSet:
         preferences = raw.get("preferences", [])
         relevant = raw.get("relevant_isbns", [])
         if not isinstance(preferences, list) or not isinstance(relevant, list):
-            raise LabelError(
-                f"users[{index}]의 preferences/relevant_isbns는 배열이어야 합니다."
-            )
+            raise LabelError(f"users[{index}]의 preferences/relevant_isbns는 배열이어야 합니다.")
         graded_raw = raw.get("graded_relevance", {}) or {}
         if not isinstance(graded_raw, dict):
             raise LabelError(f"users[{index}].graded_relevance는 객체여야 합니다.")
@@ -203,9 +201,7 @@ def evaluate(
             label=recommender.label,
             notes=recommender.notes,
             aggregate=aggregate(user_results, ks=ks),
-            coverage={
-                k: coverage([r[:k] for r in ranked.values()], catalog.isbns) for k in ks
-            },
+            coverage={k: coverage([r[:k] for r in ranked.values()], catalog.isbns) for k in ks},
             ranked=ranked,
         )
     return results

@@ -23,7 +23,9 @@ ITEM_LIST_URL = "http://www.aladin.co.kr/ttb/api/ItemList.aspx"
 
 
 class AladinClient:
-    def __init__(self, ttbkey: str | None, timeout: float = 10.0, session: requests.Session | None = None):
+    def __init__(
+        self, ttbkey: str | None, timeout: float = 10.0, session: requests.Session | None = None
+    ):
         self._ttbkey = ttbkey
         self._timeout = timeout
         self._session = session or requests.Session()

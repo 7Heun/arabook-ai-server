@@ -488,9 +488,7 @@ class TestRecommendationExclusion:
 
     async def test_exclusion_can_be_disabled(self):
         repo = ExclusionRepository({"a": 1, "b": 2}, excluded=["a"])
-        service = RecommendationService(
-            _three_books(), repo, FakeEmbedder(), exclude_recent_days=0
-        )
+        service = RecommendationService(_three_books(), repo, FakeEmbedder(), exclude_recent_days=0)
         assert await service.recommend(1) == "Recommended book ID: 1"
         assert repo.lookups == []
 
@@ -528,9 +526,7 @@ class TestRecommendationExclusion:
 
 class TestRecommendationList:
     async def test_returns_ranked_items_with_scores(self):
-        repo = BatchRepository(
-            {}, batch={"a": 11, "b": 22, "c": 33}, excluded=[]
-        )
+        repo = BatchRepository({}, batch={"a": 11, "b": 22, "c": 33}, excluded=[])
         service = RecommendationService(_three_books(), repo, FakeEmbedder())
         result = await service.recommend_many(1, limit=3)
 

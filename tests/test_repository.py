@@ -121,9 +121,7 @@ class TestRecentRecommendedIsbns:
 
 class TestBookIdsByIsbns:
     def test_batches_into_single_in_query(self):
-        cursor = FakeCursor(
-            [{"book_id": 11, "isbn": "a"}, {"book_id": 22, "isbn": "b"}]
-        )
+        cursor = FakeCursor([{"book_id": 11, "isbn": "a"}, {"book_id": 22, "isbn": "b"}])
         repository, _ = _repository(cursor)
 
         assert repository.get_book_ids_by_isbns(["a", "b"]) == {"a": 11, "b": 22}
@@ -175,7 +173,9 @@ class TestMemberQueries:
 class TestInsertBookInfo:
     def test_reuses_book_id_looked_up_after_upsert(self):
         """이미 있는 책(ON DUPLICATE KEY)에서도 lastrowid가 아니라 ISBN 조회값을 쓴다."""
-        cursor = TestInsertBookInfo.scripted([{"book_id": 42}, {"hashtag_id": 1}, {"sub_category_id": 5}])
+        cursor = TestInsertBookInfo.scripted(
+            [{"book_id": 42}, {"hashtag_id": 1}, {"sub_category_id": 5}]
+        )
         repository, connection = _repository(cursor)
 
         book_id = repository.insert_book_info(BOOK, ["추리/스릴러"], ["스릴러"])

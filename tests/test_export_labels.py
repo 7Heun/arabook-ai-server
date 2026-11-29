@@ -22,7 +22,9 @@ sys.modules[_spec.name] = export_labels
 _spec.loader.exec_module(export_labels)
 
 SCHEMA = json.loads(
-    (Path(__file__).resolve().parents[1] / "eval" / "labels.schema.json").read_text(encoding="utf-8")
+    (Path(__file__).resolve().parents[1] / "eval" / "labels.schema.json").read_text(
+        encoding="utf-8"
+    )
 )
 CATALOG = {"9791131963746", "9791158790745", "9788954782227"}
 
@@ -239,9 +241,7 @@ class TestValidatePayload:
         assert any("preferences" in error for error in errors)
 
     def test_detects_wrong_type(self):
-        payload = {
-            "users": [{"member_id": 1, "preferences": "SF", "relevant_isbns": []}]
-        }
+        payload = {"users": [{"member_id": 1, "preferences": "SF", "relevant_isbns": []}]}
         errors = export_labels.validate_payload(payload, SCHEMA)
         assert any("preferences" in error for error in errors)
 
@@ -269,12 +269,8 @@ class TestValidatePayload:
 class TestCli:
     def test_run_writes_file_and_validates(self, tmp_path, monkeypatch):
         repository = FakeRepository(_tables())
-        monkeypatch.setattr(
-            export_labels, "load_catalog_isbns", lambda path: CATALOG
-        )
-        monkeypatch.setattr(
-            "app.services.database.BookRepository", lambda settings: repository
-        )
+        monkeypatch.setattr(export_labels, "load_catalog_isbns", lambda path: CATALOG)
+        monkeypatch.setattr("app.services.database.BookRepository", lambda settings: repository)
         out = tmp_path / "labels.json"
         exit_code = export_labels.main(
             [

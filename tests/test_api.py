@@ -224,7 +224,12 @@ def test_classify_success_shape(client, override):
     override(provide_classifier, FakeClassifier())
     response = client.post(
         "/classify",
-        json={"title": "유토피아", "author": "김유진", "isbn": "9791131963746", "description": "설명"},
+        json={
+            "title": "유토피아",
+            "author": "김유진",
+            "isbn": "9791131963746",
+            "description": "설명",
+        },
     )
     assert response.status_code == 200
     assert response.json() == {
@@ -239,7 +244,12 @@ def test_classify_survives_hashtag_failure(client, override):
     override(provide_classifier, FakeClassifier())
     response = client.post(
         "/classify",
-        json={"title": "유토피아", "author": "김유진", "isbn": "9791131963746", "description": "설명"},
+        json={
+            "title": "유토피아",
+            "author": "김유진",
+            "isbn": "9791131963746",
+            "description": "설명",
+        },
     )
     assert response.status_code == 200
 
@@ -486,7 +496,9 @@ def test_recommendations_db_failure_is_503(client, override):
 def test_recommend_excludes_recently_recommended_book(client, override):
     store = FakeStore(RECOMMENDATION_RECORDS)
     repository = FakeRepository(book_ids={"a": 1, "b": 2, "c": 3}, excluded=["a"])
-    override(provide_recommendation_service, RecommendationService(store, repository, FakeEmbedder()))
+    override(
+        provide_recommendation_service, RecommendationService(store, repository, FakeEmbedder())
+    )
     response = client.post("/recommend", json={"member_id": 1})
     assert response.json() == {"message": "Recommended book ID: 2"}
 

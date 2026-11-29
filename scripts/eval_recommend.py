@@ -57,7 +57,9 @@ VARIANT_CHOICES = [
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="AraBook 추천 품질 오프라인 평가")
     parser.add_argument("--labels", default="eval/labels.json", help="라벨 JSON 경로")
-    parser.add_argument("--chroma-path", default="chroma_db", help="Chroma 폴더 (복사 후 읽기 전용으로 열림)")
+    parser.add_argument(
+        "--chroma-path", default="chroma_db", help="Chroma 폴더 (복사 후 읽기 전용으로 열림)"
+    )
     parser.add_argument("--collection", default="books", help="Chroma 컬렉션 이름")
     parser.add_argument("--catalog-json", default=None, help="카탈로그 JSON을 사용할 경우 경로")
     parser.add_argument("--embedder", choices=["openai", "fake"], default="openai")
@@ -69,10 +71,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--csv", default="eval/results.csv")
     parser.add_argument("--cache", default="eval/cache/query_embeddings.json")
     parser.add_argument("--no-cache", action="store_true")
-    parser.add_argument("--dry-run", action="store_true", help="라벨/카탈로그 검증만 하고 측정하지 않음")
-    parser.add_argument("--export-catalog", default=None, help="카탈로그 메타데이터 스냅샷 저장 경로")
-    parser.add_argument("--include-embeddings", action="store_true", help="스냅샷에 임베딩 포함(파일이 매우 커짐)")
-    parser.add_argument("--allow-synthetic", action="store_true", help="예시/합성 라벨로도 계산(수치 해석 불가)")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="라벨/카탈로그 검증만 하고 측정하지 않음"
+    )
+    parser.add_argument(
+        "--export-catalog", default=None, help="카탈로그 메타데이터 스냅샷 저장 경로"
+    )
+    parser.add_argument(
+        "--include-embeddings", action="store_true", help="스냅샷에 임베딩 포함(파일이 매우 커짐)"
+    )
+    parser.add_argument(
+        "--allow-synthetic", action="store_true", help="예시/합성 라벨로도 계산(수치 해석 불가)"
+    )
     parser.add_argument("--print-stats", action="store_true", help="카탈로그 구성 통계 출력")
     return parser.parse_args(argv)
 
@@ -208,7 +218,9 @@ def _export_catalog(catalog: Catalog, path: str, include_embeddings: bool) -> No
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(
-        json.dumps(catalog.to_json(include_embeddings=include_embeddings), ensure_ascii=False, indent=2),
+        json.dumps(
+            catalog.to_json(include_embeddings=include_embeddings), ensure_ascii=False, indent=2
+        ),
         encoding="utf-8",
     )
     print(f"카탈로그 스냅샷 저장: {target} ({len(catalog.items)}권)")

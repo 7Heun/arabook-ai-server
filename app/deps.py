@@ -185,6 +185,8 @@ def build_scheduler_jobs() -> ScheduledJobs:
             weights=build_ranking_weights(),
             exclude_recent_days=get_settings().recommend_exclude_recent_days,
         ),
-        ingestion=BookIngestionService(_aladin(), _crawler(), _classifier(), _repository(), _vector_store()),
+        ingestion=BookIngestionService(
+            _aladin(), _crawler(), _classifier(), _repository(), _vector_store()
+        ),
         aladin=_aladin(),
     )
