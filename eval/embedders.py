@@ -107,7 +107,7 @@ class CachedEmbedder:
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
         missing = [text for text in dict.fromkeys(texts) if text not in self._cache]
         if missing:
-            for text, embedding in zip(missing, self._inner.embed(missing)):
+            for text, embedding in zip(missing, self._inner.embed(missing), strict=False):
                 self._cache[text] = embedding
             self._path.parent.mkdir(parents=True, exist_ok=True)
             self._path.write_text(

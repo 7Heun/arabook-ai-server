@@ -1,0 +1,33 @@
+# 린트/포맷/커버리지 설정. (패키지 메타데이터가 아니라 도구 설정만 둔다.)
+#
+# E501(line-too-long)은 선택하지 않았다. 코드 줄바꿈은 `ruff format`이 처리하고,
+# SQL·한국어 문장·리포트 문자열은 문자열 안에서 길어지므로 예외가 대부분이다.
+# B008은 FastAPI의 `Depends()` 기본 인자 패턴이라 끈다.
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = [".", "app", "eval", "scripts"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "W"]
+ignore = ["B008"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "eval", "scripts"]
+
+[tool.ruff.lint.per-file-ignores]
+# 기존 분류 프롬프트 원문(줄 끝 공백)을 그대로 둔다 — 프롬프트를 바꾸면 분류 결과가 달라진다.
+"app/services/classifier.py" = ["W291"]
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+
+[tool.coverage.report]
+skip_covered = true
+show_missing = true
+exclude_also = [
+    "if __name__ == .__main__.:",
+    "raise NotImplementedError",
+]

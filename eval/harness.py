@@ -185,7 +185,7 @@ def evaluate(
     for recommender in recommenders:
         ranked: dict[str, list[str]] = {}
         user_results: list[UserResult] = []
-        for user, context in zip(labels.users, contexts):
+        for user, context in zip(labels.users, contexts, strict=False):
             ranking = recommender.rank(context, limit)
             ranked[user.member_id] = ranking
             user_results.append(
