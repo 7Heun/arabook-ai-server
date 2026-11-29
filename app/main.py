@@ -15,6 +15,7 @@ from fastapi import FastAPI
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
+from app.core.middleware import RequestContextMiddleware
 from app.routers import books, classify, crawl, generate, health, recommend
 from app.services.scheduler import build_scheduler
 
@@ -29,6 +30,10 @@ DESCRIPTION = """
   (코사인 + 카테고리 가중 + MMR 다양성) 후 1권 추천 (기존 응답 유지)
 - `/recommendations`: 같은 규칙으로 상위 k권 추천 (순위·점수 포함, 최근 추천 책 제외)
 - `/classify`, `/crawl`, `/generate`: 위 파이프라인의 개별 단계
+- `/health/live`, `/health/ready`: 생존/준비 상태 확인
+
+모든 응답에는 요청 식별자(`X-Request-ID`)가 붙고, 서버 로그의 모든 줄에도 같은
+식별자가 `[req=...]`로 찍힙니다. 장애를 문의할 때 이 값을 알려 주세요.
 
 추천 품질 측정 방법은 저장소의 `eval/README.md`를 참고하세요.
 """
@@ -74,6 +79,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
     register_exception_handlers(app)
+    app.add_middleware(RequestContextMiddleware)
 
     app.include_router(health.router)
     app.include_router(generate.router)

@@ -97,5 +97,16 @@ class BookResponse(BaseModel):
     subCategory: str | None = None
 
 
+class HealthResponse(BaseModel):
+    status: str = Field(..., description="ok")
+
+
+class ReadinessResponse(BaseModel):
+    status: str = Field(..., description="ready | not_ready")
+    checks: dict[str, str] = Field(
+        default_factory=dict, description="의존성별 점검 결과 (사람이 읽는 문자열)"
+    )
+
+
 class ProblemResponse(BaseModel):
     detail: str
