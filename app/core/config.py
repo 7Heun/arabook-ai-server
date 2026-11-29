@@ -16,6 +16,7 @@ import os
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from typing import overload
 
 from dotenv import load_dotenv
 
@@ -25,8 +26,21 @@ from app.core.errors import ConfigurationError
 load_dotenv()
 
 
+@overload
+def _env_str(name: str, default: str) -> str: ...
+
+
+@overload
+def _env_str(name: str, default: None = None) -> str | None: ...
+
+
 def _env_str(name: str, default: str | None = None) -> str | None:
-    """문자열 환경 변수. 빈 값/공백만 있는 값은 '설정하지 않음'으로 본다."""
+    """문자열 환경 변수. 빈 값/공백만 있는 값은 '설정하지 않음'으로 본다.
+
+    기본값을 문자열로 주면 반환값도 항상 문자열이다(오버로드). 이렇게 두어야
+    `from_env()`가 기본값 있는 설정 필드에 `None`을 넣지 않는다는 것을 타입으로
+    확인할 수 있다.
+    """
     value = os.getenv(name)
     if value is None:
         return default

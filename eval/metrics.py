@@ -30,7 +30,6 @@
 from __future__ import annotations
 
 import math
-from collections import Counter
 from dataclasses import dataclass
 from typing import Iterable, Mapping, Sequence
 
@@ -45,10 +44,10 @@ class UserResult:
     member_id: str
     n_relevant: int
     n_returned: int
-    recall: Mapping[int, float]
+    recall: Mapping[int, float | None]
     precision: Mapping[int, float]
     reciprocal_rank: float
-    ndcg: Mapping[int, float] | None
+    ndcg: Mapping[int, float | None] | None
     distinct_categories: Mapping[int, int]
     entropy: Mapping[int, float]
 
@@ -151,14 +150,14 @@ def category_entropy(
     top = _dedupe(ranked)[:k]
     if k <= 1 or not top:
         return 0.0
-    weights: Counter[str] = Counter()
+    weights: dict[str, float] = {}
     for isbn in top:
         cats = [c for c in categories_by_isbn.get(isbn, ()) if c]
         if not cats:
             continue
         share = 1.0 / len(cats)
         for category in cats:
-            weights[category] += share
+            weights[category] = weights.get(category, 0.0) + share
     total = sum(weights.values())
     if total <= 0:
         return 0.0

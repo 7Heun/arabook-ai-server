@@ -108,9 +108,9 @@ class ActionSource:
             raise LabelExportError(
                 f"[{self.name}] book= 또는 isbn= 중 정확히 하나를 지정해야 합니다."
             )
-        for value in (self.book_column, self.isbn_column):
-            if value is not None and not _IDENTIFIER.match(value):
-                raise LabelExportError(f"컬럼 이름이 올바르지 않습니다: {value!r}")
+        for column in (self.book_column, self.isbn_column):
+            if column is not None and not _IDENTIFIER.match(column):
+                raise LabelExportError(f"컬럼 이름이 올바르지 않습니다: {column!r}")
         if self.weight < 1:
             raise LabelExportError(f"[{self.name}] weight는 1 이상이어야 합니다.")
 

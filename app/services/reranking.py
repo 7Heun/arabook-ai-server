@@ -109,7 +109,7 @@ def cosine_similarity(left: Sequence[float], right: Sequence[float]) -> float:
     return dot / ((left_norm**0.5) * (right_norm**0.5))
 
 
-def similarity_from_l2_distance(distance: float) -> float:
+def similarity_from_l2_distance(distance: float | None) -> float:
     """Chroma `l2` 거리(제곱 유클리드)를 코사인 유사도로 바꾼다.
 
     저장된 임베딩(ada-002)은 단위 벡터이고(실측 노름 0.9999999~1.0000001),

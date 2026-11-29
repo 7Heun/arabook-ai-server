@@ -14,7 +14,7 @@ from __future__ import annotations
 import ast
 import logging
 from contextlib import contextmanager
-from typing import Any, Iterator, Sequence
+from typing import Any, Iterable, Iterator, Sequence, cast
 
 import pymysql
 from sshtunnel import SSHTunnelForwarder
@@ -22,6 +22,17 @@ from sshtunnel import SSHTunnelForwarder
 from app.core.config import DatabaseSettings
 from app.core.errors import ConfigurationError, ServiceUnavailableError
 from app.domain import Book
+
+
+# pymysql 기본 타입 스텁은 `cursor.fetchone()`을 튜플로 본다. 이 리포지토리는
+# `DictCursor`로 연결하므로 실제 행은 컬럼 이름으로 읽는 dict다. 타입만 좁혀 준다.
+def _dict_row(row: Any) -> "dict[str, Any] | None":
+    return cast("dict[str, Any] | None", row)
+
+
+def _dict_rows(rows: Iterable[Any]) -> "list[dict[str, Any]]":
+    return [cast("dict[str, Any]", row) for row in rows]
+
 
 logger = logging.getLogger("arabook.database")
 
@@ -35,6 +46,10 @@ class BookRepository:
         settings = self._settings
         if not settings.configured:
             raise ConfigurationError("데이터베이스 접속 환경 변수가 설정되어 있지 않습니다.")
+        # `configured`가 모든 필드가 채워졌음을 확인한다. 타입 검사기가 그 사실을
+        # 알 수 있도록 여기서 한 번 더 좁힌다.
+        if settings.password is None:
+            raise ConfigurationError("데이터베이스 비밀번호가 설정되어 있지 않습니다.")
 
         tunnel: SSHTunnelForwarder | None = None
         connection: pymysql.connections.Connection | None = None
@@ -87,14 +102,14 @@ class BookRepository:
                     "SELECT sub_category_id FROM sub_categories WHERE sub_category_name = %s",
                     (category_name,),
                 )
-                row = cursor.fetchone()
+                row = _dict_row(cursor.fetchone())
                 return row["sub_category_id"] if row else None
 
     def get_book_id_by_isbn(self, isbn: str) -> int | None:
         with self._connection() as connection:
             with connection.cursor() as cursor:
                 cursor.execute("SELECT book_id FROM books WHERE isbn = %s", (isbn,))
-                row = cursor.fetchone()
+                row = _dict_row(cursor.fetchone())
                 return row["book_id"] if row else None
 
     def get_book_ids_by_isbns(self, isbns: Sequence[str]) -> dict[str, int]:
@@ -117,7 +132,7 @@ class BookRepository:
                     f"SELECT book_id, isbn FROM books WHERE isbn IN ({placeholders})",
                     tuple(unique),
                 )
-                rows = cursor.fetchall()
+                rows = _dict_rows(cursor.fetchall())
         return {row["isbn"]: row["book_id"] for row in rows if row.get("isbn")}
 
     def get_recent_recommended_isbns(self, member_id: int | str, days: int = 30) -> list[str]:
@@ -142,7 +157,7 @@ class BookRepository:
                     """,
                     (member_id, int(days)),
                 )
-                rows = cursor.fetchall()
+                rows = _dict_rows(cursor.fetchall())
         return [row["isbn"] for row in rows if row.get("isbn")]
 
     def get_member_preferences(self, member_id: int | str) -> list[str]:
@@ -157,14 +172,14 @@ class BookRepository:
                     """,
                     (member_id,),
                 )
-                rows = cursor.fetchall()
+                rows = _dict_rows(cursor.fetchall())
                 return [row["sub_category_name"] for row in rows]
 
     def get_all_member_ids(self) -> list[int]:
         with self._connection() as connection:
             with connection.cursor() as cursor:
                 cursor.execute("SELECT member_id FROM members")
-                rows = cursor.fetchall()
+                rows = _dict_rows(cursor.fetchall())
                 return [row["member_id"] for row in rows]
 
     # ------------------------------------------------------------------ 쓰기
@@ -203,7 +218,7 @@ class BookRepository:
                         ),
                     )
                     cursor.execute("SELECT book_id FROM books WHERE isbn = %s", (book.isbn,))
-                    row = cursor.fetchone()
+                    row = _dict_row(cursor.fetchone())
                     book_id = row["book_id"] if row else None
                     if book_id is None:
                         raise ServiceUnavailableError(
@@ -218,7 +233,7 @@ class BookRepository:
                         cursor.execute(
                             "SELECT hashtag_id FROM hashtags WHERE name = %s", (hashtag,)
                         )
-                        hashtag_row = cursor.fetchone()
+                        hashtag_row = _dict_row(cursor.fetchone())
                         if hashtag_row is None:
                             continue
                         cursor.execute(
@@ -235,7 +250,7 @@ class BookRepository:
                             "SELECT sub_category_id FROM sub_categories WHERE sub_category_name = %s",
                             (category_name,),
                         )
-                        sub_row = cursor.fetchone()
+                        sub_row = _dict_row(cursor.fetchone())
                         if sub_row is None:
                             logger.warning("DB에 없는 서브카테고리입니다: %s", category_name)
                             continue

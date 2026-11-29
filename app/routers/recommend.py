@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends
 
 from app.deps import provide_recommendation_service
@@ -22,7 +24,9 @@ from app.services.recommendation import RecommendationService
 
 router = APIRouter(tags=["recommend"])
 
-_ERRORS = {503: {"model": ProblemResponse, "description": "DB/벡터 저장소 오류"}}
+_ERRORS: dict[int | str, dict[str, Any]] = {
+    503: {"model": ProblemResponse, "description": "DB/벡터 저장소 오류"}
+}
 
 
 @router.post(

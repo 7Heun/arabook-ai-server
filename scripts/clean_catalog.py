@@ -105,6 +105,7 @@ def load_entries(
         raise CatalogCleanError(f"Chroma 폴더에 chroma.sqlite3가 없습니다: {chroma_path}")
 
     import chromadb
+    from chromadb.api.types import IncludeEnum
     from chromadb.config import Settings as ChromaSettings
 
     # chroma 0.5.x + 최신 posthog 조합에서 텔레메트리 로그가 stderr를 어지럽힌다.
@@ -128,7 +129,7 @@ def load_entries(
             raise CatalogCleanError(
                 f"컬렉션 '{collection_name}'을(를) 찾을 수 없습니다: {exc}"
             ) from exc
-        payload = collection.get(include=["metadatas", "documents"])
+        payload = collection.get(include=[IncludeEnum.metadatas, IncludeEnum.documents])
     finally:
         del client
         if temp_dir:

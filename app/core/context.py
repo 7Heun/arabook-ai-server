@@ -12,7 +12,7 @@
 from __future__ import annotations
 
 import re
-from contextvars import ContextVar
+from contextvars import ContextVar, Token
 
 #: 컨텍스트에 없을 때 로그에 찍히는 값.
 NO_REQUEST_ID = "-"
@@ -32,12 +32,12 @@ def get_request_id() -> str:
     return _request_id.get()
 
 
-def set_request_id(value: str) -> ContextVar[str]:
+def set_request_id(value: str) -> Token[str]:
     """요청 식별자를 컨텍스트에 심고 토큰을 돌려준다(미들웨어가 되돌릴 때 쓴다)."""
     return _request_id.set(value)
 
 
-def reset_request_id(token) -> None:  # noqa: ANN001 - ContextVar 토큰 타입은 버전마다 다르다
+def reset_request_id(token: Token[str]) -> None:
     _request_id.reset(token)
 
 

@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -69,7 +70,7 @@ def diagnose(catalog: Catalog, top_k: int = 5) -> dict:
     nearest_index = order[:, 0]
     hub_counts = np.bincount(nearest_index, minlength=n)
 
-    worst = [
+    worst: list[dict[str, Any]] = [
         {
             "isbn": items[i].isbn,
             "title": items[i].title,
@@ -81,7 +82,7 @@ def diagnose(catalog: Catalog, top_k: int = 5) -> dict:
         for i in range(n)
         if not shares(i, int(nearest_index[i]))
     ]
-    worst.sort(key=lambda row: -row["similarity"])
+    worst.sort(key=lambda row: -float(row["similarity"]))
 
     nearest_sims = [float(similarity[i, int(nearest_index[i])]) for i in range(n)]
     return {
