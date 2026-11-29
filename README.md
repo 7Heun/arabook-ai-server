@@ -283,7 +283,7 @@ uvicorn app.main:app --reload            # http://127.0.0.1:8000/docs
 
 ```bash
 ```bash
-pytest                                            # 379 passed
+pytest                                            # 395 passed
 pytest --cov=app                                  # 커버리지 (branch 포함 99%)
 ruff check .                                      # 린트
 ruff format --check .                             # 포맷
@@ -323,6 +323,7 @@ docker run --env-file .env -p 8000:8000 -v $(pwd)/chroma_db:/app/chroma_db arabo
 | `CHROMA_COLLECTION_NAME` | – | 기본 `books` |
 | `CATEGORIES_PATH` | – | 해시태그에서 제외할 표준 카테고리 목록, 기본 `categories.txt` |
 | `HTTP_TIMEOUT_SECONDS` | – | 외부 HTTP 타임아웃, 기본 10 |
+| `HTTP_RETRY_TOTAL` | – | 외부 GET 재시도 횟수, 기본 `2`. 429·500·502·503·504에서 지수 백오프(0.3s·0.6s). `0`이면 끔 |
 | `SCHEDULER_ENABLED` | – | 기본 `true`. 워커가 2개 이상이면 `false`로 두고 한 곳에서만 켜기 |
 | `LOG_LEVEL` | – | 기본 `INFO` |
 | `RECOMMEND_POOL_SIZE` | – | 재정렬할 후보 수, 기본 `20` |
@@ -333,6 +334,7 @@ docker run --env-file .env -p 8000:8000 -v $(pwd)/chroma_db:/app/chroma_db arabo
 | `SSH_USERNAME` / `SSH_PRIVATE_KEY` | O(DB) | SSH 사용자/개인 키 경로 |
 | `MYSQL_SERVER_HOST` | O(DB) | 터널 너머 MySQL 호스트 |
 | `DB_USERNAME` / `DB_PASSWORD` / `DB_DATABASE_NAME` | O(DB) | MySQL 계정/스키마 |
+| `DB_CONNECT_TIMEOUT_SECONDS` / `DB_READ_TIMEOUT_SECONDS` | – | DB 접속/읽기 타임아웃, 기본 `10` / `30`. DB가 응답하지 않을 때 무한 대기 방지 |
 
 숫자·범위 환경 변수는 **시작 시점에 검증**합니다. `RECOMMEND_MMR_LAMBDA=1.5`나
 `RECOMMEND_POOL_SIZE=abc`는 앱이 뜨지 않으면서 변수 이름을 알려 줍니다(기존에는 요청마다 500이거나
@@ -375,7 +377,7 @@ docker run --env-file .env -p 8000:8000 -v $(pwd)/chroma_db:/app/chroma_db arabo
 │   ├── clean_catalog.py     # 카탈로그 메타데이터 점검·정규화 (기본 dry-run)
 │   ├── catalog_stats.py     # 카탈로그 통계 (읽기 전용)
 │   └── catalog_diagnostics.py # 임베딩 공간 진단 (읽기 전용)
-├── tests/                   # pytest 379개 (API 30, 서비스 45, 재정렬 33, 저장소 SQL 23,
+├── tests/                   # pytest 395개 (API 30, 서비스 45, 재정렬 33, 저장소 SQL 23,
 │                            #  설정 15, LLM 13, 벡터 저장소 21, 적재·스케줄러 9,
 │                            #  앱 조립 13, 관측성 20, 엣지 23, 재정렬 스윕 21, 평가·정제·라벨 등)
 ├── categories.txt           # 표준 카테고리 사전 (해시태그 필터)
@@ -655,6 +657,8 @@ CSV: [`eval/rerank_sweep.csv`](eval/rerank_sweep.csv).
 | 월간 베스트셀러 갱신이 마지막 단계에서 항상 실패 | 동기 `BookRepository.insert_best_sellers`를 `await` (`await None` → `TypeError`) | `asyncio.to_thread`로 호출. 회귀 테스트로 고정 |
 | API 키가 없을 때 502(업스트림 실패)로 보고 | `except Exception`이 설정 오류(`ConfigurationError`)까지 감쌈 | 설정 오류는 그대로 올려 500 + 원인 메시지 |
 | OpenAI 호출이 600초(SDK 기본) 동안 워커를 묶음 | 타임아웃 미지정 | `OPENAI_TIMEOUT_SECONDS`(기본 20)·`OPENAI_MAX_RETRIES`(기본 2)로 제한 |
+| 알라딘·교보의 일시적 429/5xx에서 그 요청이 그냥 실패 | 재시도 없음 | `app/services/http.py`의 `Retry`(GET만, 지수 백오프, `HTTP_RETRY_TOTAL`)를 두 클라이언트에 적용 |
+| DB가 응답하지 않으면 핸들러가 무한 대기 | `pymysql.connect` 타임아웃 미지정 | `DB_CONNECT_TIMEOUT_SECONDS`(10)/`DB_READ_TIMEOUT_SECONDS`(30)를 접속·읽기·쓰기에 전달 |
 | 요청별 로그가 없어 500의 출처를 알 수 없음 | 접근 로그·요청 ID 없음 | 요청 ID 미들웨어 + 모든 로그 줄에 `[req=...]`, 응답 헤더 `X-Request-ID` |
 | readiness 확인 수단이 없음 | `/health`만 존재 | `/health/live`(의존성 미확인) + `/health/ready`(벡터 저장소 확인, 실패 시 503) |
 
@@ -678,10 +682,10 @@ CSV: [`eval/rerank_sweep.csv`](eval/rerank_sweep.csv).
 - **임베딩 모델이 오래됨**(ada-002). 교체하려면 전체 재색인이 필요합니다.
 - **해시태그 수집이 교보문고 HTML 구조에 의존**합니다(`a.tag` 선택자). 사이트 개편 시
   깨질 수 있어, 실패해도 분류는 계속되도록 처리했지만 근본적으로는 취약합니다.
-- **외부 호출 재시도/백오프는 OpenAI에만 있습니다.** 알라딘·교보가 순간적으로 실패하면 그
-  요청은 실패합니다(스케줄러는 다음 주기에 다시 시도). `requests` 재시도 어댑터는 다음 개선입니다.
-- **읽기 DB/Chroma 타임아웃이 없습니다.** OpenAI는 20초에서 끊지만, MySQL·Chroma 호출은
-  드라이버 기본값을 씁니다.
+- **재시도는 GET만입니다.** 알라딘·교보 조회(`GET`)는 429/5xx에서 최대 `HTTP_RETRY_TOTAL`회(기본 2)
+  다시 시도하지만, 사이트 구조 변경이나 차단(403)에는 대응하지 못합니다.
+- **Chroma 호출에는 타임아웃이 없습니다.** MySQL은 접속/읽기 타임아웃(기본 10/30초)이 있고
+  OpenAI도 20초 상한이 있지만, Chroma는 로컬 파일이라 드라이버에 타임아웃 옵션이 없습니다.
 - **readiness는 벡터 저장소만 필수로 봅니다.** DB가 죽어도 `ready`로 남습니다(의도). DB까지
   필수로 보려면 배포 환경의 판단이 필요합니다.
 - **카탈로그 질의 30권에서 재정렬 스윕의 `cat_hit`·`mean_sim`은 대리 지표입니다.**
