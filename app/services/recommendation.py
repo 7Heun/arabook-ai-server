@@ -242,7 +242,10 @@ class RecommendationService:
         exclude_isbns: Iterable[str],
     ) -> RankingOutcome:
         embedding = await self._embedder.embed_query(" ".join(preferences))
-        records = await self._store.find_candidates(embedding, n_results=self._weights.pool_size)
+        # 한 번에 가져올 후보 수. 풀 크기보다 큰 권수를 요청하면(pool_size < limit)
+        # 후보가 모자라 요청한 권수를 채우지 못하므로, 요청 권수만큼은 가져온다.
+        pool_size = self._weights.pool_size if limit is None else max(self._weights.pool_size, limit)
+        records = await self._store.find_candidates(embedding, n_results=pool_size)
         candidates = build_candidates(records, query_embedding=embedding)
         if records and not candidates:
             logger.warning("벡터 검색 결과에 isbn 메타데이터가 없습니다: %d건", len(records))
