@@ -14,6 +14,7 @@ import pytest
 from eval.catalog import Catalog, CatalogItem
 from eval.metrics import category_entropy, distinct_category_count
 from scripts.diversity_benchmark import (
+    VARIANT_KEYS,
     QueryCase,
     VariantOutcome,
     _subset,
@@ -261,3 +262,68 @@ def test_metric_helpers_used_by_script_agree():
     categories = catalog.categories_by_isbn()
     assert distinct_category_count(["a1", "b1"], categories) == 2
     assert category_entropy(["a1", "a2"], categories, 2) == pytest.approx(0.0)
+
+
+# ------------------------------------------------------------------ CLI main()
+def test_main_runs_both_modes_and_writes_outputs(monkeypatch, tmp_path, capsys):
+    from scripts import diversity_benchmark as module
+
+    monkeypatch.setattr(
+        module, "load_catalog_from_chroma", lambda *args, **kwargs: _two_category_catalog()
+    )
+    report = tmp_path / "out" / "bench.md"
+    csv_path = tmp_path / "bench.csv"
+
+    code = module.main(
+        ["--db", str(tmp_path / "not-used"), "--out", str(report), "--csv", str(csv_path)]
+    )
+
+    assert code == 0
+    assert report.read_text(encoding="utf-8").startswith(
+        "# Top-5 다양성·커버리지 실측 (정확도 아님)"
+    )
+    out = capsys.readouterr().out
+    assert f"리포트 저장: {report}" in out
+    assert f"CSV 저장: {csv_path}" in out
+    assert "경고: 원본 chroma_db 파일이 바뀌었습니다" not in out
+
+
+def test_main_reports_mode_without_queries(monkeypatch, tmp_path, capsys):
+    from scripts import diversity_benchmark as module
+
+    monkeypatch.setattr(
+        module, "load_catalog_from_chroma", lambda *args, **kwargs: _two_category_catalog()
+    )
+
+    code = module.main(
+        [
+            "--db",
+            str(tmp_path / "not-used"),
+            "--query-mode",
+            "category",
+            "--min-books",
+            "99",
+            "--out",
+            str(tmp_path / "bench.md"),
+        ]
+    )
+
+    assert code == 1
+    assert "질의가 없습니다: category" in capsys.readouterr().err
+
+
+def test_write_csv_has_one_row_per_mode_variant_and_k(tmp_path):
+    from scripts.diversity_benchmark import write_csv
+
+    catalog = _two_category_catalog()
+    queries = build_queries(catalog, "book")
+    results = {"book": {key: run_variant(catalog, queries, key, [1, 3]) for key in VARIANT_KEYS}}
+    target = tmp_path / "nested" / "bench.csv"
+
+    write_csv(target, results, [1, 3])
+
+    lines = target.read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "query_mode,variant,k,distinct_sub_categories,entropy,coverage"
+    # 1개 모드 × 2변형 × 2개의 k = 4행 (+헤더)
+    assert len(lines) == 5
+    assert lines[1].startswith("book,baseline_vector,1,")

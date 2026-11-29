@@ -157,3 +157,32 @@ class TestAggregate:
         result = aggregate([], ks=[1])
         assert result["n_users"] == 0
         assert result["recall"][1]["value"] is None
+
+
+class TestGuardBranches:
+    def test_precision_rejects_non_positive_k(self):
+        with pytest.raises(ValueError):
+            precision_at_k(["a"], {"a"}, 0)
+        with pytest.raises(ValueError):
+            precision_at_k(["a"], {"a"}, -1)
+
+    def test_ndcg_rejects_non_positive_k(self):
+        with pytest.raises(ValueError):
+            ndcg_at_k(["a"], {"a": 1.0}, 0)
+
+    def test_ndcg_is_none_when_no_positive_gain(self):
+        # 등급이 모두 0이면 이상적 DCG도 0이라 정의되지 않는다.
+        assert ndcg_at_k(["a"], {"a": 0.0, "b": 0.0}, 3) is None
+
+    def test_entropy_skips_books_without_categories(self):
+        categories = {"a": (), "b": ("x",), "c": ("y",)}
+        # a는 카테고리가 없어 분포에서 빠지고, b/c만으로 entropy가 계산된다.
+        assert category_entropy(["a", "b", "c"], categories, 3) == pytest.approx(1.0)
+
+    def test_entropy_is_zero_when_nothing_counted(self):
+        assert category_entropy(["a"], {"a": ()}, 3) == 0.0
+        assert category_entropy(["a"], {"a": ("",)}, 3) == 0.0
+
+    def test_recall_ignores_negative_k_after_empty_relevant(self):
+        # 정답이 비면 k 검증보다 먼저 None을 돌려준다(정의되지 않은 지표).
+        assert recall_at_k(["a"], set(), 0) is None
