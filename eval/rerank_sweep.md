@@ -3,7 +3,7 @@
 > **정확도 수치가 아닙니다.** 정답 라벨이 없어 Recall/Precision/MRR/nDCG는 계산하지 않았습니다. 30권 카탈로그의 저장된 임베딩과 대리 질의만으로 잰 상대 비교입니다.
 
 - 실행: `python scripts/rerank_sweep.py`
-- 카탈로그: `chroma:/workspace/arabook-ai/chroma_db` / 30권 / 컬렉션 `books`
+- 카탈로그: `chroma:chroma_db` / 30권 / 컬렉션 `books`
 - k = 5, mmr_lambda ∈ [0.6, 0.75, 0.85, 0.95, 1.0], category_weight ∈ [0.0, 0.15, 0.3]
 - 현재 운영값: category_weight=0.15, mmr_lambda=0.85 (표에서 `*`)
 - `chroma_db` 원본 불변: 파일 md5 실행 전후 동일

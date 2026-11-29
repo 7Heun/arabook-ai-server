@@ -235,6 +235,12 @@ def sweep(
     return [result for result, _ in computed]
 
 
+def _display_source(source: str) -> str:
+    """리포트에 적을 카탈로그 위치. 작업 머신의 절대 경로는 저장소 기준으로 줄인다."""
+    prefix = f"{REPO_ROOT}/"
+    return source.replace(prefix, "") if prefix in source else source
+
+
 def _direction(value: float, reference: float) -> str:
     if abs(value - reference) < 1e-9:
         return "="
@@ -262,7 +268,8 @@ def render_markdown(
     lines.append("")
     lines.append(f"- 실행: `{command}`")
     lines.append(
-        f"- 카탈로그: `{catalog.source}` / {len(catalog.items)}권 / 컬렉션 `{catalog.collection}`"
+        f"- 카탈로그: `{_display_source(catalog.source)}` / {len(catalog.items)}권 "
+        f"/ 컬렉션 `{catalog.collection}`"
     )
     lines.append(f"- k = {k}, mmr_lambda ∈ {list(lambdas)}, category_weight ∈ {list(weights)}")
     lines.append(
