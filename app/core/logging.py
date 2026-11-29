@@ -45,5 +45,10 @@ def configure_logging(level: str = "INFO") -> None:
     _attach_filter()
     # chromadb/httpx는 기본이 INFO라 요청마다 로그가 쏟아진다.
     logging.getLogger("chromadb").setLevel(logging.WARNING)
+    # chromadb 0.5.x는 anonymized_telemetry=False 여도 posthog capture를 시도해
+    # ERROR("capture() takes 1 positional argument but 3 were given")를 남긴다.
+    # 네트워크 호출도 없고 동작에 영향이 없는 라이브러리 내부 오류라, 이 로거만
+    # 올려서 진짜 경고가 묻히지 않게 한다.
+    logging.getLogger("chromadb.telemetry").setLevel(logging.CRITICAL)
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("openai").setLevel(logging.WARNING)

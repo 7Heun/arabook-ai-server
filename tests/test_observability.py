@@ -171,3 +171,10 @@ def test_long_paths_are_truncated_in_access_log():
     assert len(cleaned) == 201
     assert cleaned.endswith("…")
     assert _clean_path("/a\nb\tc") == "/abc"
+
+
+def test_chromadb_telemetry_noise_is_silenced():
+    """chromadb 0.5.x의 posthog 오류 로그가 다른 경고를 묻지 않게 한다."""
+    configure_logging("INFO")
+    assert logging.getLogger("chromadb.telemetry").level >= logging.WARNING
+    assert logging.getLogger("chromadb").level == logging.WARNING
