@@ -30,7 +30,6 @@
 from __future__ import annotations
 
 import math
-from collections import Counter
 from dataclasses import dataclass
 from typing import Iterable, Mapping, Sequence
 
@@ -45,10 +44,10 @@ class UserResult:
     member_id: str
     n_relevant: int
     n_returned: int
-    recall: Mapping[int, float]
+    recall: Mapping[int, float | None]
     precision: Mapping[int, float]
     reciprocal_rank: float
-    ndcg: Mapping[int, float] | None
+    ndcg: Mapping[int, float | None] | None
     distinct_categories: Mapping[int, int]
     entropy: Mapping[int, float]
 
@@ -151,14 +150,14 @@ def category_entropy(
     top = _dedupe(ranked)[:k]
     if k <= 1 or not top:
         return 0.0
-    weights: Counter[str] = Counter()
+    weights: dict[str, float] = {}
     for isbn in top:
         cats = [c for c in categories_by_isbn.get(isbn, ()) if c]
         if not cats:
             continue
         share = 1.0 / len(cats)
         for category in cats:
-            weights[category] += share
+            weights[category] = weights.get(category, 0.0) + share
     total = sum(weights.values())
     if total <= 0:
         return 0.0
@@ -188,11 +187,11 @@ def evaluate_user(
         precision={k: precision_at_k(ranked, relevant_set, k) for k in ks},
         reciprocal_rank=reciprocal_rank(ranked, relevant_set),
         ndcg=(
-            {k: ndcg_at_k(ranked, graded_relevance, k) for k in ks}
-            if graded_relevance
-            else None
+            {k: ndcg_at_k(ranked, graded_relevance, k) for k in ks} if graded_relevance else None
         ),
-        distinct_categories={k: distinct_category_count(ranked[:k], categories_by_isbn) for k in ks},
+        distinct_categories={
+            k: distinct_category_count(ranked[:k], categories_by_isbn) for k in ks
+        },
         entropy={k: category_entropy(ranked, categories_by_isbn, k) for k in ks},
     )
 
@@ -227,22 +226,14 @@ def aggregate(
     정의되지 않으므로 n이 전체 사용자 수보다 작을 수 있다.
     """
     aggregated: dict[str, object] = {"n_users": len(results)}
-    aggregated["recall"] = {
-        k: _pair([r.recall.get(k) for r in results]) for k in ks
-    }
-    aggregated["precision"] = {
-        k: _pair([r.precision.get(k) for r in results]) for k in ks
-    }
+    aggregated["recall"] = {k: _pair([r.recall.get(k) for r in results]) for k in ks}
+    aggregated["precision"] = {k: _pair([r.precision.get(k) for r in results]) for k in ks}
     aggregated["mrr"] = _pair([r.reciprocal_rank for r in results])
-    aggregated["ndcg"] = {
-        k: _pair([(r.ndcg or {}).get(k) for r in results]) for k in ks
-    }
+    aggregated["ndcg"] = {k: _pair([(r.ndcg or {}).get(k) for r in results]) for k in ks}
     aggregated["distinct_categories"] = {
         k: _pair([float(r.distinct_categories.get(k, 0)) for r in results]) for k in ks
     }
-    aggregated["entropy"] = {
-        k: _pair([r.entropy.get(k, 0.0) for r in results]) for k in ks
-    }
+    aggregated["entropy"] = {k: _pair([r.entropy.get(k, 0.0) for r in results]) for k in ks}
     return aggregated
 
 

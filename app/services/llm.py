@@ -35,6 +35,10 @@ class LLMService:
                 messages=[{"role": "user", "content": prompt}],
                 max_tokens=max_tokens,
             )
+        except ConfigurationError:
+            # 키가 없어서 클라이언트를 못 만든 경우는 '업스트림 실패(502)'가 아니라
+            # 서버 설정 오류(500)다. 502로 묶어 버리면 원인을 잘못 짚게 된다.
+            raise
         except Exception as exc:  # openai.APIError 계열을 하나로 묶는다
             raise LanguageModelError(f"OpenAI 텍스트 생성에 실패했습니다: {exc}") from exc
         content = response.choices[0].message.content if response.choices else None
@@ -73,6 +77,9 @@ class EmbeddingService:
             return []
         try:
             response = await self.client.embeddings.create(model=self.model, input=texts)
+        except ConfigurationError:
+            # generate()와 같은 이유로 설정 오류는 502로 감싸지 않는다.
+            raise
         except Exception as exc:
             raise LanguageModelError(f"OpenAI 임베딩 생성에 실패했습니다: {exc}") from exc
         data: list[Any] = response.data

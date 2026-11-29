@@ -139,9 +139,14 @@ sequenceDiagram
 | GET | `/get-book?isbn=...` | 쿼리 파라미터 | `{title, author, isbn, description, hashtags, mainCategory, subCategory}` | Chroma에서 도서 조회 |
 | POST | `/recommend` | `{member_id}` | `{message}` | 회원 취향 기반 추천 1권 (기존 응답 유지) |
 | POST | `/recommendations` | `{member_id, limit=5}` | `{member_id, limit, preferences[], recommendations[], excluded_isbn_count, excluded_candidate_count, exclusion_relaxed, message}` | 회원 취향 기반 상위 k권 (순위·점수 포함) |
-| GET | `/health` | – | `{status: "ok"}` | 배포/모니터링용 헬스체크 (추가된 엔드포인트) |
+| GET | `/health` | – | `{status: "ok"}` | 헬스체크 (기존 경로, liveness와 같은 의미) |
+| GET | `/health/live` | – | `{status: "ok"}` | liveness: 프로세스 생존만 확인 (외부 의존성 미확인) |
+| GET | `/health/ready` | – | `{status, checks{vector_store, database}}` | readiness: 벡터 저장소를 읽을 수 있는지 확인. 실패 시 `503` |
 
 `/get-book`의 `hashtags`, `subCategory`는 **쉼표로 구분된 문자열**입니다(기존 응답 형태 유지).
+ISBN을 받는 모든 엔드포인트는 앞뒤 공백을 지우고, 20자 초과·제어문자가 섞인 값은 `422`로
+거절합니다(외부 크롤러·알라딘 URL로 그대로 나가는 값이라 먼저 막습니다). LLM으로 넘어가는
+`prompt`·`description`은 20,000자로 상한을 두었습니다.
 `/delete-book`은 없는 책이어도 기존과 같이 `200`과 `"존재하지 않는 책 정보입니다."`를 반환합니다.
 `/recommend`의 요청·응답과 메시지 문자열(`No preferences found for the member.` 등)도
 기존과 같습니다. 내부 추천 알고리즘과 중복 제외만 추가되었습니다(요청/응답 스키마 변경 없음).
@@ -179,6 +184,33 @@ sequenceDiagram
 - `limit`은 1~20입니다(422로 검증). 선호 카테고리가 없으면 `recommendations`가 빈 배열이고
   기존과 같은 문구가 `message`에 담깁니다.
 
+### 요청 추적 — `X-Request-ID`
+
+모든 HTTP 응답에는 요청 식별자가 `X-Request-ID` 헤더로 붙고, 서버 로그의 **모든 줄**에도
+같은 값이 `[req=...]`로 찍힙니다. 클라이언트/프록시가 `X-Request-ID`를 보내면 그 값을 그대로
+잇고(영숫자·`._:-`만 남기고 64자로 자름), 없으면 16자리를 새로 만듭니다.
+
+```
+2026-11-30 02:10:11 INFO [arabook.access] [req=8f3c1a9e0b2d4c6f] POST /recommendations -> 200 (42.3ms)
+2026-11-30 02:10:11 INFO [arabook.errors] [req=8f3c1a9e0b2d4c6f] POST /recommend -> service_unavailable(503): ...
+```
+
+- 요청 본문·쿼리 스트링은 접근 로그에 남기지 않습니다(검색어·회원 식별자 노출 방지).
+- `asyncio.to_thread`로 넘긴 DB/Chroma 경로의 로그에도 같은 ID가 붙습니다(contextvars 전파).
+- 접근 로그는 앱 미들웨어가 남기므로 컨테이너 실행 시 uvicorn 접근 로그는 끕니다(`--no-access-log`).
+- 스케줄러·스크립트처럼 요청 밖에서 난 로그는 `[req=-]`입니다.
+
+### 준비 상태(readiness)
+
+`GET /health/ready`는 **벡터 저장소를 실제로 읽어** 봅니다(`collection.count()`). 응답은
+`{"status": "ready", "checks": {"vector_store": "ok (30 documents)", "database": "configured"}}`
+형태이고, 벡터 저장소를 열지 못하면 `503` + `"vector_store": "unavailable"`입니다(내부 예외
+문자열은 응답에 넣지 않고 로그에만 남김).
+
+- DB 상태는 **참고 정보**입니다. DB가 잠깐 느려질 때 컨테이너가 통째로 트래픽에서 빠지는 것을
+  피하려고 readiness 판정에는 넣지 않았습니다.
+- liveness(`/health/live`)는 외부 의존성을 건드리지 않으므로 재시작 판단에 씁니다.
+
 ### 에러 응답
 
 모든 에러는 `{"detail": "사람이 읽을 수 있는 메시지"}` 형태입니다(FastAPI 기본 형태 유지).
@@ -186,10 +218,10 @@ sequenceDiagram
 | 상태 코드 | 언제 | 예시 |
 |---|---|---|
 | 404 | 알라딘에서 책을 못 찾음, Chroma에 없는 ISBN 조회 | `존재하지 않는 책 정보입니다.` |
-| 422 | 요청 필드 누락/빈 값 (Pydantic 검증) | `prompt`가 빈 문자열 |
+| 422 | 요청 필드 누락/빈 값·형식 위반 (Pydantic 검증) | `prompt`가 빈 문자열, `isbn`이 20자 초과·제어문자 포함, `limit`이 0 또는 21, `prompt`/`description`이 20,000자 초과 |
 | 502 | 알라딘·교보·OpenAI 호출 실패, LLM 응답 형식 오류 | `OpenAI 텍스트 생성에 실패했습니다: ...` |
 | 503 | MySQL/Chroma 사용 불가 | `데이터베이스에 연결하지 못했습니다: ...` |
-| 500 | 예상하지 못한 오류 (내부 문자열은 응답에 노출하지 않고 로그에만 남김) | `서버 내부 오류가 발생했습니다.` |
+| 500 | 서버 설정 오류(`OPENAI_API_KEY` 없음 등), 예상하지 못한 오류 (내부 문자열은 응답에 노출하지 않고 로그에만 남김) | `OPENAI_API_KEY가 설정되어 있지 않습니다.` |
 
 ### 예시
 
@@ -220,7 +252,7 @@ curl -X POST http://localhost:8000/recommend \
 | **APScheduler** | 주기 작업 | 별도 큐/워커 없이 앱 안에서 cron 작업 2개를 돌리기에 충분 |
 | **Docker** | 배포 | 기존 팀 배포 흐름(Docker Hub 이미지) 유지 |
 | **pytest + httpx** | 테스트 | `TestClient`로 실제 라우팅·검증·에러 핸들러까지 확인 |
-| **ruff** | 린트 | 문법 오류(F)와 미사용 import(E9)만 엄격히 — 스타일 논쟁 없이 실수만 잡음 |
+| **ruff** | 린트 | 실수(F/E9)와 import 정렬·명백한 버그 패턴(B)까지. 줄 길이는 `ruff format`에 맡김(E501 미선택) |
 
 임베딩 모델은 `text-embedding-ada-002`를 그대로 씁니다. 기존 카탈로그가 이 모델로
 만들어져 있어, 모델을 바꾸면 **저장된 벡터와 호환되지 않습니다**(재색인이 필요).
@@ -250,12 +282,29 @@ uvicorn app.main:app --reload            # http://127.0.0.1:8000/docs
 
 > `uvicorn main:app`도 계속 동작합니다(하위 호환 shim). 새 코드는 `app.main:app`을 씁니다.
 
-### 테스트
+### 테스트 · 정적 검사
 
 ```bash
-pytest                                   # 220 passed
-ruff check app eval scripts tests main.py --select F,E9
+pytest                                       # 526 passed
+pytest --cov                                # app + eval + scripts, branch 포함 98%
+pytest --cov=app                            # 앱 코드만: 99% (1313 statement 중 3줄 미커버)
+ruff check .                                 # 린트
+ruff format --check .                        # 포맷
+mypy                                         # 정적 타입 검사 (app, eval, scripts — 오류 0)
 ```
+
+- `pytest-cov`·`mypy`·타입 스텁은 `requirements-dev.txt`에 있습니다. 커버리지 범위
+  (`source`, `branch`, `skip_covered`)와 mypy 설정은 `pyproject.toml`의
+  `[tool.coverage]`·`[tool.mypy]`에 있으므로 인자 없이 실행해도 됩니다.
+- `pytest --cov`는 앱뿐 아니라 오프라인 평가(`eval/`)와 운영 스크립트(`scripts/`)까지
+  잰다. 2026-11-30 기준 `eval/`·`scripts/`만 97%, 세 범위 합계 98%다. 남은 미커버는 각 CLI의
+  방어적 오류 분기(예: 존재하지 않는 Chroma 폴더, 스키마 검증 실패)와
+  `--apply` 경로 일부다.
+- `mypy`는 `app/`·`eval/`·`scripts/` 43개 파일을 검사하며 현재 오류 0이다. 스텁이 없는
+  `sshtunnel`·`apscheduler`·`chromadb`는 `[tool.mypy.overrides]`에서 명시적으로 제외했다
+  (검사 대상에서 빼는 것이지 오류를 가리는 것이 아니다).
+- 테스트는 `asyncio.to_thread`로 넘긴 동기 I/O가 **실제로 다른 스레드에서 돌고 그동안
+  이벤트 루프가 살아 있는지**까지 확인한다(`tests/test_async_offloading.py`).
 
 테스트는 OpenAI·Chroma·MySQL·크롤링을 모두 가짜 객체로 대체하므로 **API 키도 DB도 필요 없습니다**
 (`app.deps`의 `dependency_overrides` 사용). CI(`.github/workflows/tests.yml`)도 secrets 없이 돕니다.
@@ -268,6 +317,8 @@ docker run --env-file .env -p 8000:8000 -v $(pwd)/chroma_db:/app/chroma_db arabo
 ```
 
 `chroma_db/`는 git에 포함되지 않으므로, 컨테이너에서는 **볼륨으로 마운트**해 데이터를 유지합니다.
+이미지에는 `HEALTHCHECK`가 붙어 `/health/live`를 30초마다 확인합니다(slim 이미지에 `curl`이 없어
+파이썬 `urllib`로 확인). 접근 로그는 앱이 요청 ID·소요 시간과 함께 남기므로 uvicorn 접근 로그는 끕니다.
 
 ### 환경 변수
 
@@ -276,11 +327,14 @@ docker run --env-file .env -p 8000:8000 -v $(pwd)/chroma_db:/app/chroma_db arabo
 | `OPENAI_API_KEY` | O | LLM 분류/생성·임베딩 |
 | `OPENAI_CHAT_MODEL` | – | 기본 `gpt-4` |
 | `OPENAI_EMBEDDING_MODEL` | – | 기본 `text-embedding-ada-002` (기존 벡터와 호환되는 값) |
+| `OPENAI_TIMEOUT_SECONDS` | – | OpenAI 호출 타임아웃(초), 기본 `20`. 응답이 없을 때 워커가 묶이지 않게 함 |
+| `OPENAI_MAX_RETRIES` | – | OpenAI 429/5xx 재시도 횟수, 기본 `2` |
 | `ALADIN_TTBKEY` | O | 알라딘 도서 조회/베스트셀러 |
 | `CHROMA_PERSIST_DIRECTORY` | – | 기본 `./chroma_db` |
 | `CHROMA_COLLECTION_NAME` | – | 기본 `books` |
 | `CATEGORIES_PATH` | – | 해시태그에서 제외할 표준 카테고리 목록, 기본 `categories.txt` |
 | `HTTP_TIMEOUT_SECONDS` | – | 외부 HTTP 타임아웃, 기본 10 |
+| `HTTP_RETRY_TOTAL` | – | 외부 GET 재시도 횟수, 기본 `2`. 429·500·502·503·504에서 지수 백오프(0.3s·0.6s). `0`이면 끔 |
 | `SCHEDULER_ENABLED` | – | 기본 `true`. 워커가 2개 이상이면 `false`로 두고 한 곳에서만 켜기 |
 | `LOG_LEVEL` | – | 기본 `INFO` |
 | `RECOMMEND_POOL_SIZE` | – | 재정렬할 후보 수, 기본 `20` |
@@ -291,6 +345,11 @@ docker run --env-file .env -p 8000:8000 -v $(pwd)/chroma_db:/app/chroma_db arabo
 | `SSH_USERNAME` / `SSH_PRIVATE_KEY` | O(DB) | SSH 사용자/개인 키 경로 |
 | `MYSQL_SERVER_HOST` | O(DB) | 터널 너머 MySQL 호스트 |
 | `DB_USERNAME` / `DB_PASSWORD` / `DB_DATABASE_NAME` | O(DB) | MySQL 계정/스키마 |
+| `DB_CONNECT_TIMEOUT_SECONDS` / `DB_READ_TIMEOUT_SECONDS` | – | DB 접속/읽기 타임아웃, 기본 `10` / `30`. DB가 응답하지 않을 때 무한 대기 방지 |
+
+숫자·범위 환경 변수는 **시작 시점에 검증**합니다. `RECOMMEND_MMR_LAMBDA=1.5`나
+`RECOMMEND_POOL_SIZE=abc`는 앱이 뜨지 않으면서 변수 이름을 알려 줍니다(기존에는 요청마다 500이거나
+원인을 알 수 없는 `ValueError`였음). 빈 값(`VAR=`)은 "설정하지 않음"으로 보고 기본값을 씁니다.
 
 ---
 
@@ -304,9 +363,11 @@ docker run --env-file .env -p 8000:8000 -v $(pwd)/chroma_db:/app/chroma_db arabo
 │   ├── schemas.py           # 요청/응답 Pydantic 모델
 │   ├── domain.py            # Book, BestSeller
 │   ├── core/
-│   │   ├── config.py        # 환경 변수 → Settings
+│   │   ├── config.py        # 환경 변수 → Settings (시작 시점 검증)
+│   │   ├── context.py       # 요청 ID contextvar
 │   │   ├── errors.py        # 도메인 예외 + HTTP 매핑
-│   │   └── logging.py
+│   │   ├── logging.py       # 로그 포맷 + 요청 ID 필터
+│   │   └── middleware.py    # 요청 ID 부여 + 접근 로그
 │   ├── routers/             # generate, classify, crawl, books, recommend, health
 │   └── services/
 │       ├── aladin.py        # 알라딘 도서 API
@@ -322,19 +383,22 @@ docker run --env-file .env -p 8000:8000 -v $(pwd)/chroma_db:/app/chroma_db arabo
 ├── scripts/
 │   ├── eval_recommend.py    # 평가 실행 CLI
 │   ├── diversity_benchmark.py # Top-5 다양성·커버리지 실측 (30권, 정확도 아님)
+│   ├── rerank_sweep.py      # category_weight×mmr_lambda 스윕 실측 (30권, 정확도 아님)
 │   ├── export_labels.py     # MySQL 행동 로그 → eval/labels.json (라벨 추출)
 │   ├── clean_catalog.py     # 카탈로그 메타데이터 점검·정규화 (기본 dry-run)
 │   ├── catalog_stats.py     # 카탈로그 통계 (읽기 전용)
 │   └── catalog_diagnostics.py # 임베딩 공간 진단 (읽기 전용)
-├── tests/                   # pytest (API 30, 서비스 45, 재정렬 33, 평가 지표 27,
-│                            #  평가 하네스 10, 진단 3, 라벨 추출 24, 카탈로그 정제 19,
-│                            #  저장소 SQL 8, 다양성 실측 21 = 220)
+├── tests/                   # pytest 526개 (API 38, 서비스·추천 60여, 재정렬 33, 저장소 SQL 23,
+│                            #  설정 15, LLM 13, 벡터 저장소 21, 적재·스케줄러 9,
+│                            #  앱 조립 13, 관측성 20, 비동기 오프로딩 4, 엣지 23,
+│                            #  평가 지표·하네스·카탈로그·리포트, 스크립트 CLI 등)
 ├── categories.txt           # 표준 카테고리 사전 (해시태그 필터)
 ├── main.py                  # 하위 호환 shim (`uvicorn main:app`)
 ├── requirements.txt         # 런타임 직접 의존성
-├── requirements-dev.txt     # + pytest/httpx/ruff
+├── requirements-dev.txt     # + pytest/httpx/ruff/mypy/타입 스텁
 ├── requirements-lock.txt    # 과거 pip freeze (환경 재현용)
-├── Dockerfile
+├── Dockerfile               # HEALTHCHECK 포함
+├── pyproject.toml           # ruff·coverage·mypy 설정
 └── .env.example
 ```
 
@@ -518,6 +582,51 @@ python scripts/clean_catalog.py --db chroma_db --apply --out-db chroma_db_clean
 - 설명·해시태그·서브카테고리가 비어 있는 책은 **고치지 않고 리포트에만** 남긴다(내용을
   지어낼 수 없으므로).
 
+### 실측: 재정렬 파라미터 스윕 (정확도 아님, 2026-11-30)
+
+`category_weight`(`0.15`)와 `mmr_lambda`(`0.85`)를 바꾸면 순위가 실제로 어떻게 달라지는지
+`python scripts/rerank_sweep.py`로 쟀습니다. 운영과 **같은 함수**(`app/services/reranking.py`)로
+순위를 만들고, `chroma_db`의 저장된 임베딩 30권만 씁니다(외부 API 없음, 임시 사본만 열고
+원본 파일 md5 불변 확인). 전체 표: [`eval/rerank_sweep.md`](eval/rerank_sweep.md),
+CSV: [`eval/rerank_sweep.csv`](eval/rerank_sweep.csv).
+
+`book` 질의 30건 (책 1권 임베딩을 질의로, 자기 자신 제외):
+
+| category_weight | mmr_lambda | 고유 서브카테고리@5 | 엔트로피@5 | 평균 코사인@5 | 카테고리 적중@5 | 커버리지@5 | 현재값 대비 Jaccard |
+|---|---|---|---|---|---|---|---|
+| 0.00 | 0.85 | 8.67 | 0.969 | 0.8538 | 22.0% | 83.3% | 0.607 |
+| **0.15** | **0.85** | **7.83** | **0.954** | **0.8554** | **48.7%** | **100.0%** | **1.000** |
+| 0.30 | 0.85 | 7.20 | 0.917 | 0.8515 | 59.3% | 100.0% | 0.787 |
+| 0.15 | 1.00 | 6.00 | 0.912 | 0.8531 | 62.7% | 100.0% | 0.535 |
+| 0.00 | 1.00 | 7.03 | 0.937 | 0.8610 | 37.3% | 93.3% | 0.535 |
+
+`category` 질의 13건 (서브카테고리 소속 책들의 평균 임베딩):
+
+| category_weight | mmr_lambda | 고유 서브카테고리@5 | 엔트로피@5 | 평균 코사인@5 | 카테고리 적중@5 | 커버리지@5 | 현재값 대비 Jaccard |
+|---|---|---|---|---|---|---|---|
+| 0.00 | 0.85 | 9.00 | 0.961 | 0.9132 | 32.3% | 76.7% | 0.647 |
+| **0.15** | **0.85** | **7.69** | **0.917** | **0.9225** | **58.5%** | **90.0%** | **1.000** |
+| 0.30 | 0.85 | 7.62 | 0.914 | 0.9224 | 60.0% | 93.3% | 0.974 |
+| 0.15 | 1.00 | 6.92 | 0.887 | 0.9246 | 60.0% | 93.3% | 0.678 |
+
+읽은 것 (전부 **상대 비교**이고 정확도가 아닙니다):
+
+- **다양성 항은 실제로 순위를 바꿉니다.** 같은 가중치에서 `mmr_lambda` 0.85 → 1.00(다양성 끔)이면
+  Top-5가 절반 가까이 달라집니다(Jaccard 0.535(`book`)·0.678(`category`)).
+- **가중치를 끄면 코사인은 오르고 카테고리 적중은 내려갑니다.** `weight=0`에서 lambda를 1.0으로
+  올리면 평균 코사인 0.8530 → 0.8610, 고유 서브카테고리 8.73 → 7.03(`book`).
+- **현재값(0.15, 0.85)은 `weight=0.15` 안에서 평균 코사인이 가장 높은 행입니다**(0.8554).
+  즉 이 카탈로그에서 다양성 단계는 임베딩 유사도를 거의 잃지 않고, 대신 카테고리 적중을
+  48.7%↔62.7% 선에서 맞바꿉니다(lambda 1.0 대비).
+- **가중치를 0.30으로 올리면** 카테고리 적중이 48.7% → 59.3%로 오르지만(구조적으로 오르는 값),
+  고유 서브카테고리 7.83 → 7.20, 평균 코사인 0.8554 → 0.8515로 내려갑니다. 라벨이 없어
+  이 맞바꿈이 이득인지 판단할 수 없습니다.
+- **설정 공간이 거칩니다.** `weight=0.15`와 `0.30`이 lambda ≥ 0.95에서, `weight=0`이 lambda
+  0.6과 0.75에서 **완전히 같은** 순위를 냅니다. 중복 억제가 관련도 차이보다 항상 크기 때문입니다.
+- `category_hit`는 `category_weight`가 커지면 구조적으로 올라가는 지표라, 이 값만으로 가중치를
+  고르면 순환 논리입니다(리포트에도 그렇게 적었습니다).
+- **기본값은 바꾸지 않았습니다.** 이 스윕은 진단이고, 값을 바꾸려면 라벨 평가가 먼저입니다.
+
 ### 재정렬 가중치는 검증된 값이 아니다
 
 `RECOMMEND_CATEGORY_WEIGHT`(`0.15`)와 `RECOMMEND_MMR_LAMBDA`(`0.85`)는 진단 결과
@@ -557,6 +666,13 @@ python scripts/clean_catalog.py --db chroma_db --apply --out-db chroma_db_clean
 | 에러 응답에 내부 문자열(접속 정보 등) 노출 | 모든 핸들러가 `except Exception as e: HTTPException(500, str(e))` | 도메인 예외로 분류, 5xx는 일반 메시지만 응답하고 상세는 로그로 |
 | OpenAI v0.x API 사용 | `openai.ChatCompletion.create` | `AsyncOpenAI` + `chat.completions.create` (모델·토큰 기본값 유지) |
 | async 핸들러가 동기 호출로 이벤트 루프를 막음 | 크롤링/DB/Chroma를 그대로 호출 | `asyncio.to_thread`로 오프로드 (임베딩은 async) |
+| 월간 베스트셀러 갱신이 마지막 단계에서 항상 실패 | 동기 `BookRepository.insert_best_sellers`를 `await` (`await None` → `TypeError`) | `asyncio.to_thread`로 호출. 회귀 테스트로 고정 |
+| API 키가 없을 때 502(업스트림 실패)로 보고 | `except Exception`이 설정 오류(`ConfigurationError`)까지 감쌈 | 설정 오류는 그대로 올려 500 + 원인 메시지 |
+| OpenAI 호출이 600초(SDK 기본) 동안 워커를 묶음 | 타임아웃 미지정 | `OPENAI_TIMEOUT_SECONDS`(기본 20)·`OPENAI_MAX_RETRIES`(기본 2)로 제한 |
+| 알라딘·교보의 일시적 429/5xx에서 그 요청이 그냥 실패 | 재시도 없음 | `app/services/http.py`의 `Retry`(GET만, 지수 백오프, `HTTP_RETRY_TOTAL`)를 두 클라이언트에 적용 |
+| DB가 응답하지 않으면 핸들러가 무한 대기 | `pymysql.connect` 타임아웃 미지정 | `DB_CONNECT_TIMEOUT_SECONDS`(10)/`DB_READ_TIMEOUT_SECONDS`(30)를 접속·읽기·쓰기에 전달 |
+| 요청별 로그가 없어 500의 출처를 알 수 없음 | 접근 로그·요청 ID 없음 | 요청 ID 미들웨어 + 모든 로그 줄에 `[req=...]`, 응답 헤더 `X-Request-ID` |
+| readiness 확인 수단이 없음 | `/health`만 존재 | `/health/live`(의존성 미확인) + `/health/ready`(벡터 저장소 확인, 실패 시 503) |
 
 ### 남아 있는 한계
 
@@ -578,8 +694,14 @@ python scripts/clean_catalog.py --db chroma_db --apply --out-db chroma_db_clean
 - **임베딩 모델이 오래됨**(ada-002). 교체하려면 전체 재색인이 필요합니다.
 - **해시태그 수집이 교보문고 HTML 구조에 의존**합니다(`a.tag` 선택자). 사이트 개편 시
   깨질 수 있어, 실패해도 분류는 계속되도록 처리했지만 근본적으로는 취약합니다.
-- **외부 호출 재시도/백오프 없음.** 알라딘·교보·OpenAI가 순간적으로 실패하면 그 요청은
-  실패합니다. 스케줄러는 다음 주기에 다시 시도합니다.
+- **재시도는 GET만입니다.** 알라딘·교보 조회(`GET`)는 429/5xx에서 최대 `HTTP_RETRY_TOTAL`회(기본 2)
+  다시 시도하지만, 사이트 구조 변경이나 차단(403)에는 대응하지 못합니다.
+- **Chroma 호출에는 타임아웃이 없습니다.** MySQL은 접속/읽기 타임아웃(기본 10/30초)이 있고
+  OpenAI도 20초 상한이 있지만, Chroma는 로컬 파일이라 드라이버에 타임아웃 옵션이 없습니다.
+- **readiness는 벡터 저장소만 필수로 봅니다.** DB가 죽어도 `ready`로 남습니다(의도). DB까지
+  필수로 보려면 배포 환경의 판단이 필요합니다.
+- **카탈로그 질의 30권에서 재정렬 스윕의 `cat_hit`·`mean_sim`은 대리 지표입니다.**
+  `category_weight`를 올리면 `cat_hit`는 구조적으로 올라가므로, 값 선택 근거로 쓸 수 없습니다.
 - **DB 접속마다 SSH 터널을 엽니다.** 호출량이 늘면 병목이 됩니다(커넥션 풀/단일 터널
   재사용이 다음 개선).
 - **회원별 추천에 DB 조회가 하나 늘었습니다**(최근 추천 이력). 스케줄러는 회원마다
@@ -597,3 +719,4 @@ python scripts/clean_catalog.py --db chroma_db --apply --out-db chroma_db_clean
 4. 카탈로그 확장(베스트셀러·신간 자동 적재 범위 넓히기)
 5. 외부 호출 재시도/백오프, DB 커넥션 풀
 6. 임베딩 모델 교체 + 재색인 마이그레이션
+7. 카탈로그 확장 후 `scripts/rerank_sweep.py`를 다시 돌려 파라미터 민감도 재확인

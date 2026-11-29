@@ -184,6 +184,47 @@ top-1 일치 46.7%·76.9%).
 - 지표 정의는 `metrics.py`의 `distinct_category_count`/`category_entropy`/`coverage`를
   그대로 썼습니다(별도 정의를 만들지 않았습니다).
 
+### 5.3 재정렬 파라미터 스윕 — `scripts/rerank_sweep.py`
+
+5.2가 "두 규칙 중 어느 쪽이 더 퍼지는가"를 봤다면, 이 스크립트는 **현재 규칙 안에서**
+`category_weight`와 `mmr_lambda`를 바꿨을 때 Top-k가 어떻게 달라지는지 봅니다. 운영과 같은
+함수(`app/services/reranking.py`)를 쓰고, `chroma_db`의 실제 임베딩 30권만 읽습니다(임시 사본,
+원본 md5 불변 확인). 질의는 5.2와 같은 대리 질의(`book` 30건, `category` 13건)입니다.
+
+| 지표 | 계산 |
+|---|---|
+| `distinct@k` / `entropy@k` | 5.2와 같은 정의(`metrics.py` 함수 재사용) |
+| `mean_sim@k` | 질의-도서 코사인 유사도의 Top-k 평균 (관련도 대리값) |
+| `cat_hit@k` | Top-k 중 선호 서브카테고리와 겹치는 책의 비율 |
+| `coverage@k` | 모든 질의의 Top-k 합집합 / 카탈로그 |
+| `jaccard_vs_current` | 현재 운영값(0.15, 0.85)의 Top-k와의 평균 Jaccard |
+
+2026-11-30 실행 결과 ([`rerank_sweep.md`](rerank_sweep.md), [`rerank_sweep.csv`](rerank_sweep.csv)):
+
+| 모드 | weight | lambda | distinct@5 | entropy@5 | mean_sim@5 | cat_hit@5 | coverage@5 | Jaccard vs 현재 |
+|---|---|---|---|---|---|---|---|---|
+| `book` | 0.00 | 0.85 | 8.67 | 0.969 | 0.8538 | 22.0% | 83.3% | 0.607 |
+| `book` | **0.15** | **0.85** | **7.83** | **0.954** | **0.8554** | **48.7%** | **100.0%** | **1.000** |
+| `book` | 0.30 | 0.85 | 7.20 | 0.917 | 0.8515 | 59.3% | 100.0% | 0.787 |
+| `book` | 0.15 | 1.00 | 6.00 | 0.912 | 0.8531 | 62.7% | 100.0% | 0.535 |
+| `book` | 0.00 | 1.00 | 7.03 | 0.937 | 0.8610 | 37.3% | 93.3% | 0.535 |
+| `category` | 0.00 | 0.85 | 9.00 | 0.961 | 0.9132 | 32.3% | 76.7% | 0.647 |
+| `category` | **0.15** | **0.85** | **7.69** | **0.917** | **0.9225** | **58.5%** | **90.0%** | **1.000** |
+| `category` | 0.30 | 0.85 | 7.62 | 0.914 | 0.9224 | 60.0% | 93.3% | 0.974 |
+| `category` | 0.15 | 1.00 | 6.92 | 0.887 | 0.9246 | 60.0% | 93.3% | 0.678 |
+
+**해석 주의**
+
+- 정확도가 아닙니다. 라벨이 없어 Recall·Precision·MRR·nDCG는 계산하지 않았습니다.
+- `cat_hit`는 `category_weight`가 커지면 **구조적으로** 올라갑니다. 이 지표로 가중치를 고르는
+  것은 순환 논리이고, 리포트에도 그렇게 적었습니다.
+- `mean_sim`은 lambda에 대해 단조가 아닙니다(가중치가 켜져 있으면 중복 감점이 카테고리 가중을
+  덮어써서, 코사인이 높은 다른 장르 책이 올라오기도 합니다). 표의 값을 그대로 읽어야 합니다.
+- 설정 공간이 거칩니다. `weight=0.15`와 `0.30`은 lambda ≥ 0.95에서, `weight=0`은 lambda 0.6과
+  0.75에서 완전히 같은 순위를 냅니다(중복 억제 항이 관련도 차이보다 항상 큼).
+- 30권·대리 질의 조건입니다. 운영 성능 수치가 아니고, 기본값(0.15, 0.85)도 이 결과로 바꾸지
+  않았습니다. 값 선택은 라벨 평가(`eval/README.md` 2~4절)에서 해야 합니다.
+
 ## 6. 실행
 
 ```bash
@@ -209,6 +250,10 @@ python scripts/catalog_diagnostics.py --db chroma_db
 # 6) Top-5 다양성·커버리지 실측 (라벨·API 키 불필요, 정확도 아님)
 python scripts/diversity_benchmark.py
 python scripts/diversity_benchmark.py --query-mode book --ks 1,3,5
+
+# 7) 재정렬 파라미터 스윕 (라벨·API 키 불필요, 정확도 아님)
+python scripts/rerank_sweep.py
+python scripts/rerank_sweep.py --lambdas 0.7,0.85,1.0 --weights 0,0.15,0.3 --k 5
 ```
 
 | 옵션 | 기본값 | 설명 |
@@ -223,13 +268,31 @@ python scripts/diversity_benchmark.py --query-mode book --ks 1,3,5
 | `--allow-synthetic` | off | 합성 라벨 계산 허용(경고 기록) |
 | `--export-catalog` | – | 메타데이터 스냅샷 저장 |
 
+> `rerank_sweep.py`는 `--chroma-dir`(기본 `chroma_db`), `--query-mode`, `--lambdas`, `--weights`,
+> `--k`, `--out`, `--csv` 옵션을 받습니다. 현재 운영값(0.15, 0.85)은 스윕 목록에 없어도 비교
+> 기준으로 따로 계산해 `jaccard_vs_current`를 채웁니다.
+
 > 새로 clone한 환경에는 `chroma_db/`가 없습니다(저장소에 포함하지 않음). 이때는
 > `--catalog-json eval/catalog_snapshot.json`으로 형식 점검(`--dry-run`)만 가능하고,
 > 실제 측정에는 Chroma 데이터가 필요합니다. 스냅샷에는 임베딩이 없습니다.
 
 결과는 `eval/results.md`(사람이 읽는 표)와 `eval/results.csv`(지표별 long format)로
 떨어집니다. 측정을 못 하면 `results.md`에 **사유와 함께 "미산출"**로 남고, 0으로
-채우지 않습니다.
+채우지 않습니다. `eval_recommend.py`의 종료 코드는 측정 성공 `0`, 미산출 `2`입니다
+(라벨 없음·합성 라벨·키 없음·임베딩 차원 불일치 등은 모두 `2` + 사유).
+
+### 평가 코드 자체의 검증
+
+평가 하네스와 스크립트도 테스트합니다. 2026-11-30 기준 `pytest --cov=eval --cov=scripts`
+결과는 **1944 statement 중 43줄 미커버(97%)**이고, `eval/`·`scripts/` 전체가 아니라
+`app/`까지 합치면 98%입니다.
+
+- `eval/metrics.py`, `eval/report.py`, `eval/embedders.py`, `eval/catalog.py` — 지표 정의,
+  "미산출" 표기, 캐시, Chroma 로딩(원본 불변 포함) 단위 테스트
+- `scripts/eval_recommend.py` — `--dry-run`, 합성 라벨 거부, `--allow-synthetic` 스모크,
+  `--print-stats`, `--export-catalog`, 종료 코드
+- `scripts/catalog_stats.py`, `catalog_diagnostics.py`, `diversity_benchmark.py`,
+  `rerank_sweep.py`, `export_labels.py` — CLI 출력·가드·사본 보존
 
 ## 7. 재현성
 
@@ -242,6 +305,9 @@ python scripts/diversity_benchmark.py --query-mode book --ks 1,3,5
   라벨로 다시 돌릴 때 API 호출을 줄입니다.
 - `chroma_db/`를 열 때는 항상 임시 폴더로 복사한 사본을 엽니다. 평가가 원본을
   바꾸지 않습니다.
+- 질의 임베딩 차원이 카탈로그 임베딩 차원과 다르면 `CatalogError`로 멈춥니다. 다른
+  임베더로 만든 스냅샷을 섞으면 numpy 브로드캐스트 오류(트레이스백)로 끝나 원인을
+  알기 어려웠기 때문입니다. `eval_recommend.py`는 이 경우도 "미산출" 리포트를 남깁니다.
 
 ## 8. 한계 (지금 시점)
 
@@ -256,7 +322,9 @@ python scripts/diversity_benchmark.py --query-mode book --ks 1,3,5
 6. API는 `/recommendations`로 top-k를 제공하지만, Spring 서버가 아직 1권(`/recommend`)만
    쓰므로 온라인 지표는 1권 기준입니다.
 7. `production_hybrid`의 가중치(alpha/lambda)는 사전 고정값입니다. 어느 값이
-   나은지는 라벨이 생긴 뒤 dev split에서 판단해야 합니다.
+   나은지는 라벨이 생긴 뒤 dev split에서 판단해야 합니다. 파라미터 스윕(5.3)은
+   trade-off의 위치만 보여 주고, `cat_hit`는 가중치에 대해 구조적으로 오르는 지표라
+   선택 근거가 될 수 없습니다.
 8. 중복 제외(`exclude_isbns`)는 평가 하네스에 아직 넣지 않았습니다(후보 풀이 달라져
    이전 결과와 직접 비교가 안 되므로). 다양성 실측도 제외 없이 잽니다.
 

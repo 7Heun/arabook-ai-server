@@ -75,7 +75,7 @@ class ScheduledJobs:
                 # 한 권이 실패해도 나머지 순위는 저장한다.
                 logger.warning("베스트셀러 %s 적재 실패: %s", isbn, exc)
 
-        await self._repository.insert_best_sellers(rows)
+        await asyncio.to_thread(self._repository.insert_best_sellers, rows)
         logger.info("베스트셀러 %d건 갱신 완료", len(rows))
 
     async def _is_known(self, isbn: str) -> bool:

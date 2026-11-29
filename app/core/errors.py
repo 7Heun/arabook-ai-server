@@ -75,7 +75,14 @@ def register_exception_handlers(app: FastAPI) -> None:
                 exc_info=exc.__cause__ is not None,
             )
         else:
-            logger.info("%s %s -> %s(%s): %s", request.method, request.url.path, exc.code, exc.status_code, exc.message)
+            logger.info(
+                "%s %s -> %s(%s): %s",
+                request.method,
+                request.url.path,
+                exc.code,
+                exc.status_code,
+                exc.message,
+            )
         return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
 
     @app.exception_handler(Exception)

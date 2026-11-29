@@ -22,7 +22,9 @@ sys.modules[_spec.name] = export_labels
 _spec.loader.exec_module(export_labels)
 
 SCHEMA = json.loads(
-    (Path(__file__).resolve().parents[1] / "eval" / "labels.schema.json").read_text(encoding="utf-8")
+    (Path(__file__).resolve().parents[1] / "eval" / "labels.schema.json").read_text(
+        encoding="utf-8"
+    )
 )
 CATALOG = {"9791131963746", "9791158790745", "9788954782227"}
 
@@ -239,9 +241,7 @@ class TestValidatePayload:
         assert any("preferences" in error for error in errors)
 
     def test_detects_wrong_type(self):
-        payload = {
-            "users": [{"member_id": 1, "preferences": "SF", "relevant_isbns": []}]
-        }
+        payload = {"users": [{"member_id": 1, "preferences": "SF", "relevant_isbns": []}]}
         errors = export_labels.validate_payload(payload, SCHEMA)
         assert any("preferences" in error for error in errors)
 
@@ -269,12 +269,8 @@ class TestValidatePayload:
 class TestCli:
     def test_run_writes_file_and_validates(self, tmp_path, monkeypatch):
         repository = FakeRepository(_tables())
-        monkeypatch.setattr(
-            export_labels, "load_catalog_isbns", lambda path: CATALOG
-        )
-        monkeypatch.setattr(
-            "app.services.database.BookRepository", lambda settings: repository
-        )
+        monkeypatch.setattr(export_labels, "load_catalog_isbns", lambda path: CATALOG)
+        monkeypatch.setattr("app.services.database.BookRepository", lambda settings: repository)
         out = tmp_path / "labels.json"
         exit_code = export_labels.main(
             [
@@ -314,3 +310,106 @@ class TestCli:
         )
         assert exit_code == 2
         assert "앞서야" in capsys.readouterr().err
+
+
+# ------------------------------------------------------------- 남은 CLI 경로
+def test_normalize_isbn_drops_empty_values():
+    assert export_labels.normalize_isbn(None) is None
+    assert export_labels.normalize_isbn("") is None
+
+
+def test_load_catalog_isbns_returns_none_without_path():
+    assert export_labels.load_catalog_isbns(None) is None
+
+
+def test_load_catalog_isbns_reports_unreadable_catalog(tmp_path):
+    with pytest.raises(export_labels.LabelExportError) as caught:
+        export_labels.load_catalog_isbns(str(tmp_path / "nope"))
+    assert "--no-catalog-filter" in str(caught.value)
+
+
+@pytest.mark.parametrize("spec", ["table=rentals,member=m,book=b,time=t,weight=0", "bogus"])
+def test_rejects_weight_below_one_and_malformed_chunks(spec):
+    with pytest.raises(export_labels.LabelExportError):
+        export_labels.parse_action_spec(spec)
+
+
+def test_ignores_empty_chunks_in_spec():
+    source = export_labels.parse_action_spec("table=rentals,,member=m,book=b,time=t,")
+    assert source.table == "rentals"
+
+
+def _cli_args(tmp_path, *extra):
+    return [
+        "--since",
+        "2026-09-01",
+        "--until",
+        "2026-12-01",
+        "--action",
+        "table=rentals,member=member_id,book=book_id,time=rented_at,weight=2",
+        "--out",
+        str(tmp_path / "labels.json"),
+        *extra,
+    ]
+
+
+def test_run_returns_3_when_db_read_fails(tmp_path, monkeypatch, capsys):
+    from app.core.errors import ServiceUnavailableError
+
+    class BrokenRepository(FakeRepository):
+        def connection(self):
+            raise ServiceUnavailableError("DB 연결 실패")
+
+    monkeypatch.setattr(export_labels, "load_catalog_isbns", lambda path: CATALOG)
+    monkeypatch.setattr(
+        "app.services.database.BookRepository", lambda settings: BrokenRepository({})
+    )
+
+    exit_code = export_labels.main(_cli_args(tmp_path))
+
+    assert exit_code == 3
+    assert "DB 조회에 실패했습니다" in capsys.readouterr().err
+
+
+def test_run_print_only_does_not_write_file(tmp_path, monkeypatch, capsys):
+    repository = FakeRepository(_tables())
+    monkeypatch.setattr(export_labels, "load_catalog_isbns", lambda path: CATALOG)
+    monkeypatch.setattr("app.services.database.BookRepository", lambda settings: repository)
+
+    exit_code = export_labels.main(_cli_args(tmp_path, "--print"))
+
+    assert exit_code == 0
+    out = capsys.readouterr().out
+    payload = json.loads(out[: out.index("\n\n- label_source")])
+    assert payload["meta"]["label_source"] == "mysql-actions-2026-09-01..2026-12-01"
+    assert not (tmp_path / "labels.json").exists()
+
+
+def test_run_returns_2_when_schema_check_fails(tmp_path, monkeypatch, capsys):
+    repository = FakeRepository(_tables())
+    monkeypatch.setattr(export_labels, "load_catalog_isbns", lambda path: CATALOG)
+    monkeypatch.setattr("app.services.database.BookRepository", lambda settings: repository)
+    schema = json.loads(json.dumps(SCHEMA))
+    schema["properties"]["meta"]["properties"]["format_version"]["const"] = 99
+    schema_path = tmp_path / "schema.json"
+    schema_path.write_text(json.dumps(schema), encoding="utf-8")
+
+    exit_code = export_labels.main(_cli_args(tmp_path, "--schema", str(schema_path)))
+
+    assert exit_code == 2
+    assert "라벨 스키마 검증 실패" in capsys.readouterr().err
+
+
+def test_run_rejects_bad_date_format(tmp_path, capsys):
+    exit_code = export_labels.main(
+        [
+            "--since",
+            "2026/09/01",
+            "--until",
+            "2026-12-01",
+            "--action",
+            "table=t,member=m,book=b,time=t",
+        ]
+    )
+    assert exit_code == 2
+    assert "YYYY-MM-DD" in capsys.readouterr().err

@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query
 
 from app.deps import provide_ingestion_service, provide_vector_store
-from app.schemas import AddBookRequest, BookResponse, MessageResponse, ProblemResponse
+from app.schemas import (
+    MAX_ISBN_LENGTH,
+    AddBookRequest,
+    BookResponse,
+    MessageResponse,
+    ProblemResponse,
+)
 from app.services.library import BookIngestionService
 from app.services.vector_store import BookVectorStore
 
@@ -49,7 +57,7 @@ async def delete_book(
     summary="Chroma에서 도서 정보 조회",
 )
 async def get_book(
-    isbn: str,
+    isbn: Annotated[str, Query(min_length=1, max_length=MAX_ISBN_LENGTH)],
     store: BookVectorStore = Depends(provide_vector_store),
 ) -> BookResponse:
     book = await store.get_book(isbn)

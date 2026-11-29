@@ -202,9 +202,7 @@ def test_apply_writes_copy_and_leaves_source_untouched(chroma_source, tmp_path):
     before = _sha(source_file)
     target = tmp_path / "clean"
 
-    exit_code = clean_catalog.main(
-        ["--db", str(chroma_source), "--apply", "--out-db", str(target)]
-    )
+    exit_code = clean_catalog.main(["--db", str(chroma_source), "--apply", "--out-db", str(target)])
     assert exit_code == 0
     assert _sha(source_file) == before  # 원본은 그대로
 
@@ -219,3 +217,37 @@ def test_dry_run_does_not_create_target(chroma_source, tmp_path):
     target = tmp_path / "clean"
     assert clean_catalog.main(["--db", str(chroma_source), "--out-db", str(target)]) == 0
     assert not target.exists()
+
+
+# --------------------------------------------------------- 사본 만들기 가드
+def test_copy_database_rejects_same_path(tmp_path):
+    source = tmp_path / "db"
+    source.mkdir()
+    (source / "chroma.sqlite3").write_bytes(b"")
+    with pytest.raises(clean_catalog.CatalogCleanError) as caught:
+        clean_catalog.copy_database(source, source)
+    assert "같은 경로" in str(caught.value)
+
+
+def test_copy_database_requires_chroma_folder(tmp_path):
+    source = tmp_path / "not-chroma"
+    source.mkdir()
+    with pytest.raises(clean_catalog.CatalogCleanError) as caught:
+        clean_catalog.copy_database(source, tmp_path / "out")
+    assert "원본 Chroma 폴더가 아닙니다" in str(caught.value)
+
+
+def test_copy_database_refuses_to_overwrite_without_force(tmp_path):
+    source = tmp_path / "db"
+    source.mkdir()
+    (source / "chroma.sqlite3").write_bytes(b"")
+    target = tmp_path / "out"
+    target.mkdir()
+
+    with pytest.raises(clean_catalog.CatalogCleanError) as caught:
+        clean_catalog.copy_database(source, target)
+    assert "--force" in str(caught.value)
+
+    # force를 주면 사본으로 교체한다
+    assert clean_catalog.copy_database(source, target, force=True) == target.resolve()
+    assert (target / "chroma.sqlite3").exists()

@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.core.errors import (
@@ -224,7 +225,12 @@ def test_classify_success_shape(client, override):
     override(provide_classifier, FakeClassifier())
     response = client.post(
         "/classify",
-        json={"title": "유토피아", "author": "김유진", "isbn": "9791131963746", "description": "설명"},
+        json={
+            "title": "유토피아",
+            "author": "김유진",
+            "isbn": "9791131963746",
+            "description": "설명",
+        },
     )
     assert response.status_code == 200
     assert response.json() == {
@@ -239,7 +245,12 @@ def test_classify_survives_hashtag_failure(client, override):
     override(provide_classifier, FakeClassifier())
     response = client.post(
         "/classify",
-        json={"title": "유토피아", "author": "김유진", "isbn": "9791131963746", "description": "설명"},
+        json={
+            "title": "유토피아",
+            "author": "김유진",
+            "isbn": "9791131963746",
+            "description": "설명",
+        },
     )
     assert response.status_code == 200
 
@@ -486,7 +497,9 @@ def test_recommendations_db_failure_is_503(client, override):
 def test_recommend_excludes_recently_recommended_book(client, override):
     store = FakeStore(RECOMMENDATION_RECORDS)
     repository = FakeRepository(book_ids={"a": 1, "b": 2, "c": 3}, excluded=["a"])
-    override(provide_recommendation_service, RecommendationService(store, repository, FakeEmbedder()))
+    override(
+        provide_recommendation_service, RecommendationService(store, repository, FakeEmbedder())
+    )
     response = client.post("/recommend", json={"member_id": 1})
     assert response.json() == {"message": "Recommended book ID: 2"}
 
@@ -515,3 +528,73 @@ def test_camel_case_keys_preserved(app):
     schema = app.openapi()["components"]["schemas"]["BookResponse"]["properties"]
     assert {"mainCategory", "subCategory"} <= set(schema)
     assert "/get-book" in paths
+
+
+# ------------------------------------------------------------ 입력 경계값 방어
+class CapturingIngestion(FakeIngestion):
+    def __init__(self):
+        super().__init__()
+        self.isbns: list[str] = []
+
+    async def ensure_book(self, isbn: str) -> str:
+        self.isbns.append(isbn)
+        return self.message
+
+
+def test_isbn_is_trimmed_before_use(client, override):
+    ingestion = override(provide_ingestion_service, CapturingIngestion())
+    response = client.post("/add-book", json={"isbn": "  9791131963746  "})
+    assert response.status_code == 200
+    assert ingestion.isbns == ["9791131963746"]
+
+
+@pytest.mark.parametrize(
+    "isbn",
+    [
+        "9" * 21,  # 길이 초과
+        "9791131963746\x00",  # 값 안의 제어문자
+        "   ",  # 공백만
+    ],
+)
+def test_invalid_isbn_is_rejected_on_write_endpoints(client, isbn):
+    assert client.post("/add-book", json={"isbn": isbn}).status_code == 422
+    assert client.post("/delete-book", json={"isbn": isbn}).status_code == 422
+    assert client.post("/crawl", json={"isbn": isbn}).status_code == 422
+    assert (
+        client.post(
+            "/classify", json={"title": "t", "author": "a", "isbn": isbn, "description": ""}
+        ).status_code
+        == 422
+    )
+
+
+def test_overlong_isbn_is_rejected_on_get_book(client, override):
+    override(provide_vector_store, FakeStore())
+    response = client.get("/get-book", params={"isbn": "9" * 21})
+    assert response.status_code == 422
+
+
+def test_overlong_prompt_is_rejected(client, override):
+    override(provide_llm, FakeLLM())
+    response = client.post("/generate", json={"prompt": "가" * 20001})
+    assert response.status_code == 422
+
+
+def test_overlong_description_is_rejected(client, override):
+    override(provide_crawler, FakeCrawler())
+    override(provide_classifier, FakeClassifier())
+    response = client.post(
+        "/classify",
+        json={"title": "t", "author": "a", "isbn": "1", "description": "가" * 20001},
+    )
+    assert response.status_code == 422
+
+
+def test_long_but_valid_description_is_accepted(client, override):
+    override(provide_crawler, FakeCrawler())
+    override(provide_classifier, FakeClassifier())
+    response = client.post(
+        "/classify",
+        json={"title": "t", "author": "a", "isbn": "1", "description": "가" * 20000},
+    )
+    assert response.status_code == 200

@@ -35,7 +35,9 @@ _TOKEN_RE = re.compile(r"[0-9A-Za-z가-힣]+")
 class OpenAIEmbedder:
     """운영과 동일한 OpenAI 임베딩 모델을 사용한다."""
 
-    def __init__(self, model: str = "text-embedding-ada-002", api_key: str | None = None, client=None):
+    def __init__(
+        self, model: str = "text-embedding-ada-002", api_key: str | None = None, client=None
+    ):
         self.model = model
         self.name = f"openai:{model}"
         if client is not None:
@@ -107,12 +109,10 @@ class CachedEmbedder:
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
         missing = [text for text in dict.fromkeys(texts) if text not in self._cache]
         if missing:
-            for text, embedding in zip(missing, self._inner.embed(missing)):
+            for text, embedding in zip(missing, self._inner.embed(missing), strict=False):
                 self._cache[text] = embedding
             self._path.parent.mkdir(parents=True, exist_ok=True)
-            self._path.write_text(
-                json.dumps(self._cache, ensure_ascii=False), encoding="utf-8"
-            )
+            self._path.write_text(json.dumps(self._cache, ensure_ascii=False), encoding="utf-8")
         return [self._cache[text] for text in texts]
 
 

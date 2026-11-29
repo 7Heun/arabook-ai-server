@@ -59,11 +59,26 @@ class VectorIndex:
         self.catalog = catalog
         self.isbns = catalog.isbns
         self.matrix = catalog.embedding_matrix()
+        self.dimension = int(self.matrix.shape[1])
+
+    def _check_dimension(self, query: np.ndarray) -> None:
+        """질의 임베딩 차원이 카탈로그와 같은지 확인한다.
+
+        차원이 다르면 numpy가 브로드캐스트 오류(ValueError)를 던져 CLI가 트레이스백으로
+        끝난다. 어떤 임베더로 카탈로그를 만들었는지 알 수 있게 CatalogError로 바꾼다.
+        """
+        if query.shape[-1] != self.dimension:
+            raise CatalogError(
+                f"질의 임베딩 차원({query.shape[-1]})이 카탈로그 임베딩 차원"
+                f"({self.dimension})과 다릅니다. 카탈로그를 같은 임베더로 다시 내보내세요."
+            )
 
     def l2_scores(self, query: np.ndarray) -> np.ndarray:
+        self._check_dimension(query)
         return np.linalg.norm(self.matrix - query, axis=1)
 
     def cosine_scores(self, query: np.ndarray) -> np.ndarray:
+        self._check_dimension(query)
         return _cosine_scores(self.matrix, query)
 
     def category_overlap(self, preferences: Sequence[str]) -> np.ndarray:
@@ -71,15 +86,14 @@ class VectorIndex:
         if not pref:
             return np.zeros(len(self.isbns), dtype="float32")
         return np.asarray(
-            [
-                len(pref & set(item.sub_categories)) / len(pref)
-                for item in self.catalog.items
-            ],
+            [len(pref & set(item.sub_categories)) / len(pref) for item in self.catalog.items],
             dtype="float32",
         )
 
     def top_indices(self, scores: np.ndarray, limit: int, ascending: bool) -> list[int]:
-        order = np.argsort(scores, kind="stable") if ascending else np.argsort(-scores, kind="stable")
+        order = (
+            np.argsort(scores, kind="stable") if ascending else np.argsort(-scores, kind="stable")
+        )
         return [int(i) for i in order[:limit]]
 
     def as_isbns(self, indices: Sequence[int]) -> list[str]:
@@ -216,7 +230,9 @@ VARIANT_REGISTRY = {
 }
 
 
-def build_recommenders(index: VectorIndex, keys: Sequence[str], alpha: float = 0.15) -> list[Recommender]:
+def build_recommenders(
+    index: VectorIndex, keys: Sequence[str], alpha: float = 0.15
+) -> list[Recommender]:
     recommenders: list[Recommender] = []
     for key in keys:
         if key not in VARIANT_REGISTRY:

@@ -66,9 +66,7 @@ class RankingWeights:
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.category_weight <= 1.0:
-            raise ValueError(
-                f"category_weight는 0~1이어야 합니다: {self.category_weight}"
-            )
+            raise ValueError(f"category_weight는 0~1이어야 합니다: {self.category_weight}")
         if not 0.0 < self.mmr_lambda <= 1.0:
             raise ValueError(f"mmr_lambda는 0보다 크고 1 이하여야 합니다: {self.mmr_lambda}")
         if self.pool_size < 1:
@@ -102,7 +100,7 @@ def cosine_similarity(left: Sequence[float], right: Sequence[float]) -> float:
     dot = 0.0
     left_norm = 0.0
     right_norm = 0.0
-    for a, b in zip(left, right):
+    for a, b in zip(left, right, strict=False):
         dot += a * b
         left_norm += a * a
         right_norm += b * b
@@ -111,7 +109,7 @@ def cosine_similarity(left: Sequence[float], right: Sequence[float]) -> float:
     return dot / ((left_norm**0.5) * (right_norm**0.5))
 
 
-def similarity_from_l2_distance(distance: float) -> float:
+def similarity_from_l2_distance(distance: float | None) -> float:
     """Chroma `l2` 거리(제곱 유클리드)를 코사인 유사도로 바꾼다.
 
     저장된 임베딩(ada-002)은 단위 벡터이고(실측 노름 0.9999999~1.0000001),
@@ -234,10 +232,7 @@ def mmr_rank(
         best_score = float("-inf")
         for index, candidate in enumerate(remaining):
             redundancy = max(
-                (
-                    jaccard(candidate.sub_categories, chosen.sub_categories)
-                    for chosen in selected
-                ),
+                (jaccard(candidate.sub_categories, chosen.sub_categories) for chosen in selected),
                 default=0.0,
             )
             score = weights.mmr_lambda * relevance[index] - weights.diversity_weight * redundancy

@@ -77,7 +77,9 @@ def test_category_filter_restricts_candidates(catalog):
 
 def test_category_filter_falls_back_when_no_overlap(catalog):
     results = evaluate(
-        labels=_labels([{"member_id": 1, "preferences": ["없는카테고리"], "relevant_isbns": ["a"]}]),
+        labels=_labels(
+            [{"member_id": 1, "preferences": ["없는카테고리"], "relevant_isbns": ["a"]}]
+        ),
         catalog=catalog,
         embedder=FixedEmbedder([1.0, 0.0]),
         variant_keys=["category_filter"],
@@ -195,3 +197,100 @@ def _labels(users):
             for u in users
         ],
     )
+
+
+# ------------------------------------------------------------ 라벨 형식 오류
+@pytest.mark.parametrize(
+    "payload, message",
+    [
+        ("{깨진", "JSON이 아닙니다"),
+        (json.dumps({"users": []}), "사용자가 없습니다"),
+        (json.dumps([1, 2]), "최상위 'users' 배열"),
+        (json.dumps({"users": ["문자열"]}), "객체가 아닙니다"),
+        (json.dumps({"users": [{"member_id": 1, "preferences": "x"}]}), "배열이어야 합니다"),
+        (json.dumps({"users": [{"member_id": 1, "relevant_isbns": {}}]}), "배열이어야 합니다"),
+        (json.dumps({"users": [{"member_id": 1, "graded_relevance": [1]}]}), "객체여야 합니다"),
+    ],
+)
+def test_load_labels_reports_each_bad_shape(tmp_path, payload, message):
+    path = tmp_path / "labels.json"
+    path.write_text(payload, encoding="utf-8")
+    with pytest.raises(LabelError) as caught:
+        load_labels(path)
+    assert message in str(caught.value)
+
+
+def test_load_labels_normalizes_graded_relevance(tmp_path):
+    path = tmp_path / "labels.json"
+    path.write_text(
+        json.dumps(
+            {
+                "meta": {"label_source": "manual"},
+                "users": [
+                    {"member_id": 3, "preferences": ["x"], "graded_relevance": {"a": 2}},
+                    {"member_id": 4},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    labels = load_labels(path)
+    assert labels.label_source == "manual"
+    assert labels.is_synthetic is False
+    assert labels.users[0].graded == {"a": 2.0}
+    assert labels.users[1].preferences == ()
+    assert labels.users[1].query_text == ""
+
+
+def test_catalog_gaps_splits_known_and_missing_isbns(catalog):
+    from eval.harness import catalog_gaps
+
+    labels = _labels(
+        [
+            {"member_id": 1, "relevant_isbns": ["a", "zzz"]},
+            {"member_id": 2, "relevant_isbns": ["b"]},
+        ]
+    )
+
+    gaps = catalog_gaps(catalog, labels)
+
+    assert gaps["n_labeled_relevant"] == 3
+    assert gaps["n_known_relevant"] == 2
+    assert gaps["users_with_missing"] == {"1": ["zzz"]}
+
+
+# ------------------------------------------------------- 변형 선택/입력 방어
+@pytest.mark.parametrize(
+    "variant", ["baseline_vector", "category_filter", "hybrid_category_boost", "production_hybrid"]
+)
+def test_rank_without_query_embedding_is_an_error(catalog, variant):
+    from eval.recommenders import QueryContext, build_recommenders
+
+    recommender = build_recommenders(VectorIndex(catalog), [variant])[0]
+    with pytest.raises(CatalogError) as caught:
+        recommender.rank(
+            QueryContext(member_id="1", preferences=("x",), query_text="x", query_embedding=None), 3
+        )
+    assert "query embedding이 없습니다" in str(caught.value)
+
+
+def test_unknown_variant_is_rejected(catalog):
+    from eval.recommenders import build_recommenders
+
+    with pytest.raises(ValueError) as caught:
+        build_recommenders(VectorIndex(catalog), ["없는변형"])
+    assert "알 수 없는 variant" in str(caught.value)
+
+
+def test_category_overlap_is_zero_without_preferences(catalog):
+    index = VectorIndex(catalog)
+    assert index.category_overlap(()).tolist() == [0.0, 0.0, 0.0, 0.0]
+
+
+def test_embedding_dimension_mismatch_is_a_catalog_error(catalog):
+    import numpy as np
+
+    index = VectorIndex(catalog)
+    with pytest.raises(CatalogError) as caught:
+        index.cosine_scores(np.zeros(3, dtype="float32"))
+    assert "차원" in str(caught.value)

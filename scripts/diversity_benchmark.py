@@ -116,9 +116,7 @@ def _unit(vector: Sequence[float]) -> tuple[float, ...]:
     return tuple(float(value) / norm for value in vector)
 
 
-def build_queries(
-    catalog: Catalog, mode: str, min_books: int = 2
-) -> list[QueryCase]:
+def build_queries(catalog: Catalog, mode: str, min_books: int = 2) -> list[QueryCase]:
     """질의 모드별 대리 질의 목록."""
     if not catalog.has_embeddings:
         raise SystemExit("카탈로그에 임베딩이 없습니다. chroma_db에서 읽어 주세요.")
@@ -149,9 +147,7 @@ def build_queries(
             if not vectors:
                 continue
             dimension = len(vectors[0])
-            mean = [
-                sum(vector[i] for vector in vectors) / len(vectors) for i in range(dimension)
-            ]
+            mean = [sum(vector[i] for vector in vectors) / len(vectors) for i in range(dimension)]
             queries.append(
                 QueryCase(
                     name=f"category:{sub}",
@@ -218,8 +214,7 @@ def run_variant(
         distinct={k: mean(values) for k, values in distinct.items()},
         entropy={k: mean(values) for k, values in entropy.items()},
         coverage={
-            k: coverage([ranking[:k] for ranking in rankings.values()], catalog.isbns)
-            for k in ks
+            k: coverage([ranking[:k] for ranking in rankings.values()], catalog.isbns) for k in ks
         },
     )
 
@@ -272,7 +267,9 @@ def _render_examples(
         left = baseline[query.name][:k]
         right = hybrid[query.name][:k]
         union = set(left) | set(right)
-        rows.append((len(set(left) & set(right)) / len(union) if union else 1.0, query.name, left, right))
+        rows.append(
+            (len(set(left) & set(right)) / len(union) if union else 1.0, query.name, left, right)
+        )
     rows.sort(key=lambda row: (row[0], row[1]))
 
     names = {query.name: query.preferences for query in queries}
@@ -287,7 +284,9 @@ def _render_examples(
         else:
             isbn = name.split(":", 1)[1]
             item = by_isbn.get(isbn)
-            label = f"책 `{item.title}` ({', '.join(item.sub_categories)})" if item else f"책 `{isbn}`"
+            label = (
+                f"책 `{item.title}` ({', '.join(item.sub_categories)})" if item else f"책 `{isbn}`"
+            )
         left_text = " · ".join(_short(titles.get(isbn, isbn)) for isbn in left)
         right_text = " · ".join(_short(titles.get(isbn, isbn)) for isbn in right)
         lines.append(f"| {label} | {left_text} | {right_text} |")
@@ -321,7 +320,9 @@ def render_markdown(
     lines.append("")
     lines.append(f"- 생성 시각: {generated}")
     lines.append(f"- 실행 명령: `{command}`")
-    lines.append(f"- 카탈로그: `{catalog.source}` — {len(catalog.items)}권, 임베딩 {catalog.dimension}차원")
+    lines.append(
+        f"- 카탈로그: `{catalog.source}` — {len(catalog.items)}권, 임베딩 {catalog.dimension}차원"
+    )
     lines.append("- 외부 API 호출: 없음 (저장된 임베딩만 사용)")
     lines.append(
         f"- 원본 `chroma_db` md5 불변: {'예 (파일 %d개 동일)' % len(md5_before) if unchanged else '**아니오 — 확인 필요**'}"
@@ -358,7 +359,9 @@ def render_markdown(
         queries = queries_by_mode[mode]
         lines.append(f"## {section}. 결과 — `{mode}` ({len(queries)}건, k={focus})")
         lines.append("")
-        lines.append(f"| variant | 고유 서브카테고리@{focus} | 정규화 엔트로피@{focus} | 커버리지@{focus} |")
+        lines.append(
+            f"| variant | 고유 서브카테고리@{focus} | 정규화 엔트로피@{focus} | 커버리지@{focus} |"
+        )
         lines.append("|---|---|---|---|")
         for key in VARIANT_KEYS:
             lines.append(_summary_row(mode_outcomes[key], focus))
@@ -405,7 +408,7 @@ def render_markdown(
     lines.append("")
     lines.append(
         "- **정확도 아님.** 라벨이 없어 Recall·Precision·MRR·nDCG는 계산하지 않았습니다. "
-        "관련도를 희생하고 다양성을 얻었을 수도 있으므로, 이 표만으로 \"개선\"이라고 말할 수 없습니다."
+        '관련도를 희생하고 다양성을 얻었을 수도 있으므로, 이 표만으로 "개선"이라고 말할 수 없습니다.'
     )
     lines.append(
         "- **30권 카탈로그.** 커버리지는 분모가 30이라 작은 차이도 크게 보입니다. "
@@ -435,7 +438,9 @@ def write_csv(
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle)
-        writer.writerow(["query_mode", "variant", "k", "distinct_sub_categories", "entropy", "coverage"])
+        writer.writerow(
+            ["query_mode", "variant", "k", "distinct_sub_categories", "entropy", "coverage"]
+        )
         for mode, outcomes in results.items():
             for variant, outcome in outcomes.items():
                 for k in ks:
@@ -486,9 +491,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
 
     results = {
-        mode: {
-            key: run_variant(catalog, queries, key, ks) for key in VARIANT_KEYS
-        }
+        mode: {key: run_variant(catalog, queries, key, ks) for key in VARIANT_KEYS}
         for mode, queries in queries_by_mode.items()
     }
 

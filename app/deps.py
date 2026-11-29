@@ -31,10 +31,19 @@ from app.services.vector_store import BookVectorStore
 
 @lru_cache(maxsize=1)
 def _openai_client() -> AsyncOpenAI | None:
-    api_key = get_settings().openai_api_key
-    if not api_key:
+    """OpenAI 클라이언트. 키가 없으면 None(서비스가 설정 오류로 응답한다).
+
+    타임아웃/재시도를 SDK 기본값(600초)에 맡기지 않는다. 외부 호출이 멈추면 워커가
+    오래 묶이므로, 설정된 상한에서 끊고 429/5xx만 제한적으로 재시도한다.
+    """
+    settings = get_settings()
+    if not settings.openai_api_key:
         return None
-    return AsyncOpenAI(api_key=api_key)
+    return AsyncOpenAI(
+        api_key=settings.openai_api_key,
+        timeout=settings.openai_timeout_seconds,
+        max_retries=settings.openai_max_retries,
+    )
 
 
 @lru_cache(maxsize=1)
@@ -65,13 +74,21 @@ def _repository() -> BookRepository:
 @lru_cache(maxsize=1)
 def _aladin() -> AladinClient:
     settings = get_settings()
-    return AladinClient(settings.aladin_ttbkey, timeout=settings.http_timeout_seconds)
+    return AladinClient(
+        settings.aladin_ttbkey,
+        timeout=settings.http_timeout_seconds,
+        retries=settings.http_retry_total,
+    )
 
 
 @lru_cache(maxsize=1)
 def _crawler() -> KyoboHashtagCrawler:
     settings = get_settings()
-    return KyoboHashtagCrawler(settings.categories_file, timeout=settings.http_timeout_seconds)
+    return KyoboHashtagCrawler(
+        settings.categories_file,
+        timeout=settings.http_timeout_seconds,
+        retries=settings.http_retry_total,
+    )
 
 
 @lru_cache(maxsize=1)
@@ -176,6 +193,8 @@ def build_scheduler_jobs() -> ScheduledJobs:
             weights=build_ranking_weights(),
             exclude_recent_days=get_settings().recommend_exclude_recent_days,
         ),
-        ingestion=BookIngestionService(_aladin(), _crawler(), _classifier(), _repository(), _vector_store()),
+        ingestion=BookIngestionService(
+            _aladin(), _crawler(), _classifier(), _repository(), _vector_store()
+        ),
         aladin=_aladin(),
     )
