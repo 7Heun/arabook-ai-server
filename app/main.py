@@ -16,7 +16,7 @@ from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
-from app.routers import books, classify, crawl, generate, health, recommend
+from app.routers import books, classify, crawl, demo, generate, health, recommend
 from app.services.scheduler import build_scheduler
 
 logger = logging.getLogger("arabook.main")
@@ -30,6 +30,7 @@ DESCRIPTION = """
   (코사인 + 카테고리 가중 + MMR 다양성) 후 1권 추천 (기존 응답 유지)
 - `/recommendations`: 같은 규칙으로 상위 k권 추천 (순위·점수 포함, 최근 추천 책 제외)
 - `/classify`, `/crawl`, `/generate`: 위 파이프라인의 개별 단계
+- `/demo`: 인터랙티브 웹 데모 (GitHub Pages의 `docs/index.html`과 같은 화면)
 - `/health/live`, `/health/ready`: 생존/준비 상태 확인
 
 모든 응답에는 요청 식별자(`X-Request-ID`)가 붙고, 서버 로그의 모든 줄에도 같은
@@ -87,6 +88,7 @@ def create_app() -> FastAPI:
     app.include_router(crawl.router)
     app.include_router(books.router)
     app.include_router(recommend.router)
+    app.include_router(demo.router)
     return app
 
 

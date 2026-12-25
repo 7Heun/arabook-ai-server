@@ -1,0 +1,1194 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AraBook 추천 데모 — 하이브리드 재정렬 비교</title>
+<style>
+  :root {
+    --bg: #f5f7fb;
+    --surface: #ffffff;
+    --ink: #172033;
+    --muted: #5c6878;
+    --line: #dfe5ee;
+    --soft: #eef2f8;
+    --baseline: #2f6fed;
+    --baseline-bg: #eaf1ff;
+    --hybrid: #d9560b;
+    --hybrid-bg: #fff0e6;
+    --match: #0b7d57;
+    --match-bg: #e3f5ee;
+    --warn: #9a5b00;
+    --warn-bg: #fff4d6;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard",
+      "Noto Sans KR", "Malgun Gothic", "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.55;
+    font-size: 15px;
+  }
+  .wrap { max-width: 1140px; margin: 0 auto; padding: 0 20px; }
+  a { color: var(--baseline); }
+  button { font: inherit; cursor: pointer; }
+  button:disabled { cursor: not-allowed; opacity: .5; }
+
+  /* ---------- hero ---------- */
+  header.hero {
+    background: linear-gradient(135deg, #101a2e 0%, #1e3155 60%, #27406e 100%);
+    color: #fff;
+    padding: 34px 0 30px;
+    margin-bottom: 22px;
+  }
+  .eyebrow { margin: 0 0 6px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: #9fc0ff; font-weight: 700; }
+  header.hero h1 { margin: 0 0 10px; font-size: clamp(22px, 3.4vw, 32px); line-height: 1.25; letter-spacing: -.02em; }
+  .lede { margin: 0 0 14px; max-width: 820px; color: #dbe6fb; }
+  .lede strong { color: #fff; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .badge {
+    display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.22); color: #eaf1ff;
+  }
+  .badge.warn { background: rgba(255,196,87,.18); border-color: rgba(255,196,87,.5); color: #ffe1a8; }
+  .hero-disclaimer {
+    margin: 0; padding: 10px 14px; border-radius: 10px; font-size: 13px;
+    background: rgba(255,255,255,.08); border-left: 3px solid #ffc457; color: #e8eefb; max-width: 960px;
+  }
+
+  /* ---------- panels ---------- */
+  section.panel, section.card-panel {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 20px; margin-bottom: 18px; box-shadow: 0 1px 2px rgba(16,26,46,.04);
+  }
+  h2 { font-size: 17px; margin: 0 0 4px; letter-spacing: -.01em; }
+  h3 { font-size: 14px; margin: 0 0 8px; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  .field-label { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .02em; margin: 14px 0 6px; }
+  .field-label:first-child { margin-top: 0; }
+
+  /* ---------- segments ---------- */
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .seg button {
+    text-align: left; border: 1.5px solid var(--line); background: var(--surface); border-radius: 12px;
+    padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; color: var(--ink);
+  }
+  .seg button strong { font-size: 14px; }
+  .seg button span { font-size: 12px; color: var(--muted); }
+  .seg button[aria-pressed="true"] { border-color: var(--ink); background: #f4f7ff; box-shadow: 0 0 0 2px rgba(47,111,237,.12) inset; }
+  .seg.small { display: inline-grid; grid-template-columns: auto auto; gap: 6px; }
+  .seg.small button { padding: 5px 14px; align-items: center; text-align: center; font-size: 13px; font-weight: 600; }
+  .seg.small button[aria-pressed="true"] { border-color: var(--ink); background: #f4f7ff; }
+
+  /* ---------- query picker ---------- */
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 28px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px 4px 10px; border-radius: 999px;
+    background: var(--soft); border: 1px solid var(--line); font-size: 12.5px; max-width: 100%;
+  }
+  .chip.q { background: #eaf1ff; border-color: #bcd1ff; font-weight: 600; }
+  .chip.ex { background: var(--warn-bg); border-color: #f0d58a; }
+  .chip button { border: 0; background: transparent; padding: 0 2px; font-size: 14px; line-height: 1; color: var(--muted); }
+  .chip button:hover { color: #c22; }
+  .chip.match { background: var(--match-bg); border-color: #a8dfc9; color: #075c3f; font-weight: 600; }
+
+  .picker-row { display: grid; grid-template-columns: 1fr; gap: 8px; }
+  input[type="search"], input[type="text"] {
+    width: 100%; padding: 9px 12px; border-radius: 10px; border: 1.5px solid var(--line); font: inherit; font-size: 14px;
+    background: #fff; color: var(--ink);
+  }
+  input[type="search"]:focus, input[type="text"]:focus { outline: none; border-color: var(--baseline); }
+  .options {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-height: 230px; overflow: auto;
+    padding: 6px; border: 1px dashed var(--line); border-radius: 10px; background: #fbfcfe;
+  }
+  .option {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left;
+    border: 1px solid transparent; background: transparent; border-radius: 8px; padding: 6px 8px; color: var(--ink);
+  }
+  .option:hover { background: var(--soft); }
+  .option[aria-pressed="true"] { background: #eaf1ff; border-color: #bcd1ff; }
+  .option .t { font-size: 13px; font-weight: 600; line-height: 1.3; }
+  .option .m { font-size: 11.5px; color: var(--muted); }
+  .option .st { font-size: 11px; color: #2a5b3f; }
+  .hint { font-size: 12px; color: var(--muted); min-height: 18px; }
+  .hint.flash { color: #b23b00; font-weight: 600; }
+
+  .controls-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 22px; }
+  .check-row { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
+  .check-row input { width: 17px; height: 17px; accent-color: var(--hybrid); }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .btn {
+    border: 1px solid var(--line); background: #fff; border-radius: 9px; padding: 5px 10px; font-size: 12.5px; color: var(--ink);
+  }
+  .btn:hover:not(:disabled) { background: var(--soft); }
+  .btn.primary { border-color: var(--ink); font-weight: 600; }
+  .btn.tiny { padding: 3px 8px; font-size: 11.5px; border-radius: 7px; }
+
+  /* ---------- metrics ---------- */
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .metric { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .metric .k { display: block; font-size: 11.5px; color: var(--muted); font-weight: 700; letter-spacing: .01em; }
+  .metric .v { display: block; font-size: 15px; font-weight: 700; margin-top: 2px; line-height: 1.35; }
+  .metric .v small { font-weight: 500; color: var(--muted); font-size: 12px; }
+  .metric.wide { grid-column: span 2; }
+  .v .b { color: var(--baseline); }
+  .v .h { color: var(--hybrid); }
+
+  /* ---------- compare columns ---------- */
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+  .col { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
+  .col.baseline { border-top: 4px solid var(--baseline); }
+  .col.hybrid { border-top: 4px solid var(--hybrid); }
+  .col-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 2px; }
+  .col-head h2 { font-size: 16px; margin: 0; }
+  .col.baseline h2 { color: var(--baseline); }
+  .col.hybrid h2 { color: var(--hybrid); }
+  .col-note { font-size: 12px; color: var(--muted); margin: 0 0 10px; }
+  .alert {
+    font-size: 12.5px; border-radius: 9px; padding: 8px 10px; margin: 0 0 10px;
+    background: var(--warn-bg); color: var(--warn); border: 1px solid #f0d58a;
+  }
+  .rank-list { display: flex; flex-direction: column; gap: 8px; }
+  .book-card { border: 1px solid var(--line); border-radius: 11px; padding: 10px 11px; background: #fff; }
+  .book-card.top { border-color: #c9d4e6; box-shadow: 0 1px 4px rgba(16,26,46,.06); }
+  .bc-head { display: flex; gap: 8px; align-items: flex-start; }
+  .rank {
+    flex: 0 0 auto; width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 800; background: var(--soft); color: var(--ink);
+  }
+  .col.baseline .rank { background: var(--baseline-bg); color: var(--baseline); }
+  .col.hybrid .rank { background: var(--hybrid-bg); color: var(--hybrid); }
+  .bc-title { flex: 1 1 auto; min-width: 0; }
+  .bc-title .title { font-size: 13.5px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+  .bc-title .by { font-size: 12px; color: var(--muted); margin-top: 1px; overflow-wrap: anywhere; }
+  .src-tag {
+    flex: 0 0 auto; font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; white-space: nowrap;
+    border: 1px solid var(--line); color: var(--muted); background: var(--soft);
+  }
+  .src-tag.emb { color: #1c4bb8; background: #eaf1ff; border-color: #bcd1ff; }
+  .src-tag.crawl { color: #7a4a00; background: #fff4d6; border-color: #f0d58a; }
+  .bc-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+  .tag { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--soft); border: 1px solid var(--line); color: var(--muted); }
+  .tag.match { background: var(--match-bg); border-color: #a8dfc9; color: #075c3f; font-weight: 700; }
+  .score-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; margin-top: 8px; font-size: 12px; }
+  .score-grid div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px dotted var(--line); padding-bottom: 2px; }
+  .score-grid span:first-child { color: var(--muted); }
+  .score-grid span:last-child { font-variant-numeric: tabular-nums; font-weight: 700; }
+  .score-grid .plus span:last-child { color: var(--match); }
+  .tokens { margin-top: 6px; font-size: 11px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .tokens .tk { background: #f0f4ff; border: 1px solid #d7e2fb; border-radius: 6px; padding: 0 5px; color: #2c4a8a; }
+  .bc-actions { display: flex; gap: 6px; margin-top: 7px; }
+  .empty { color: var(--muted); font-size: 13px; padding: 14px; text-align: center; border: 1px dashed var(--line); border-radius: 10px; }
+
+  /* ---------- chart ---------- */
+  .chart-wrap { overflow-x: auto; }
+  .chart-wrap svg { display: block; width: 100%; height: auto; min-width: 640px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin: 6px 0 2px; }
+  .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .callout { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+  .callout strong { color: var(--ink); }
+
+  /* ---------- about / tables ---------- */
+  .formula {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px;
+    background: #0f172a; color: #dbe6fb; border-radius: 10px; padding: 12px 14px; overflow-x: auto; line-height: 1.7;
+  }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 11.5px; color: var(--muted); letter-spacing: .02em; }
+  ul.tight { margin: 6px 0 0; padding-left: 18px; }
+  ul.tight li { margin-bottom: 3px; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; background: var(--soft); padding: 1px 5px; border-radius: 5px; }
+  footer { color: var(--muted); font-size: 12px; padding: 8px 0 28px; }
+  [hidden] { display: none !important; }
+
+  @media (max-width: 900px) {
+    .controls-grid { grid-template-columns: 1fr; }
+    .compare { grid-template-columns: 1fr; }
+    .options { grid-template-columns: 1fr; }
+    .metric.wide { grid-column: span 1; }
+  }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <p class="eyebrow">AraBook AI Server · Interactive Demo</p>
+    <h1>하이브리드 재정렬, 실제 카탈로그로 비교하기</h1>
+    <p class="lede">
+      같은 질의(읽은 책)에서 <strong>벡터 최근접 top-k</strong>와
+      <strong>재정렬(카테고리 가중 0.15 · MMR λ 0.85)</strong>이 어떤 책을 고르는지 나란히 비교합니다.
+    </p>
+    <div class="badges">
+      <span class="badge" id="badge-chroma">chroma_db 30권 · OpenAI 1536d 임베딩(실측)</span>
+      <span class="badge" id="badge-best">YES24 베스트셀러 148권 · 최근 7일 크롤링</span>
+      <span class="badge warn">정확도 수치 아님</span>
+    </div>
+    <p class="hero-disclaimer">
+      사람이 붙인 정답 라벨이 없으므로 이 화면은 추천 <strong>정확도</strong>를 주장하지 않습니다.
+      같은 입력에서 두 순위 규칙이 만든 목록·점수 분포를 보여 주는 시각화입니다.
+      신규 크롤링 도서에는 OpenAI 임베딩이 없어 로컬 TF-IDF 코사인을 쓰며, 임베딩 코사인과 척도가 달라
+      모드를 분리했습니다.
+    </p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="panel" id="loading">데이터를 불러오는 중…</section>
+  <section class="panel" id="error" hidden></section>
+
+  <section class="panel" id="controls" hidden>
+    <div class="field-label">1. 데이터셋 · 유사도 신호</div>
+    <div class="seg" role="group" aria-label="데이터셋과 유사도 신호">
+      <button id="mode-embed" type="button" data-mode="embedding30" aria-pressed="true">
+        <strong>chroma_db 30권</strong>
+        <span>OpenAI text-embedding-ada-002 (1536d) 임베딩 코사인 · 운영과 같은 신호</span>
+      </button>
+      <button id="mode-tfidf" type="button" data-mode="tfidf" aria-pressed="false">
+        <strong>확장 카탈로그 전체</strong>
+        <span>로컬 TF-IDF 코사인 (문자 2·3-gram + 단어) · 크롤링 베스트셀러 포함</span>
+      </button>
+    </div>
+    <p class="sub" id="mode-note" style="margin-top:8px"></p>
+
+    <div class="controls-grid" style="margin-top:6px">
+      <div>
+        <div class="field-label">2. 질의 책 고르기 <span id="query-count"></span></div>
+        <p class="sub" style="margin-bottom:8px">
+          읽은 책 1~3권을 고르세요. 질의 벡터는 고른 책들의 평균이고, 선호 서브카테고리는 고른 책들의 서브카테고리 합집합입니다.
+          고른 책은 후보에서 제외됩니다.
+        </p>
+        <div class="chips" id="query-chips"></div>
+        <div class="picker-row" style="margin-top:8px">
+          <input type="search" id="book-search" placeholder="제목 · 저자 · 카테고리로 검색" autocomplete="off" aria-label="질의 책 검색">
+          <div class="options" id="book-options"></div>
+        </div>
+        <div class="hint" id="query-hint"></div>
+        <div class="field-label">선호 서브카테고리 (질의 책에서 자동)</div>
+        <div class="chips" id="pref-chips"></div>
+
+        <div class="field-label" style="margin-top:16px">3. 추천 권수 k</div>
+        <div class="seg small" role="group" aria-label="추천 권수 k">
+          <button type="button" data-k="3" aria-pressed="false">k = 3</button>
+          <button type="button" data-k="5" aria-pressed="true">k = 5</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="field-label">4. 최근 30일 추천 이력 제외 (exclude_isbns)</div>
+        <label class="check-row">
+          <input type="checkbox" id="exclude-toggle">
+          <span>제외 목록 사용</span>
+        </label>
+        <p class="sub" style="margin:6px 0 8px">
+          지난 30일 동안 이 회원에게 추천된 책으로 가정해 후보에서 뺍니다. 운영과 같이
+          <strong>후보 풀(상위 20권)을 고른 뒤</strong> 제외하며, 후보가 전부 제외되면 제외를 풀고
+          <code>exclusion_relaxed = true</code>로 알립니다.
+        </p>
+        <div class="chips" id="exclude-chips"></div>
+        <div class="btn-row">
+          <button type="button" class="btn" id="exclude-baseline">현재 baseline 상위 k권 넣기</button>
+          <button type="button" class="btn" id="exclude-pool">후보 풀 20권 모두 넣기 (relaxed 시연)</button>
+          <button type="button" class="btn" id="exclude-clear">제외 목록 비우기</button>
+        </div>
+        <div class="hint" id="exclude-hint"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="results" hidden>
+    <div class="metrics" id="metrics"></div>
+    <div class="compare">
+      <article class="col baseline" id="col-baseline"></article>
+      <article class="col hybrid" id="col-hybrid"></article>
+    </div>
+  </section>
+
+  <section class="panel" id="dist-panel" hidden>
+    <h2>점수 분포 — 왜 재정렬이 필요한가</h2>
+    <p class="sub" id="dist-sub"></p>
+    <div class="legend">
+      <span><i style="background:#9aa8bd"></i>후보 전체 유사도 분포</span>
+      <span><i style="background:var(--baseline)"></i>벡터 최근접 top-k 위치</span>
+      <span><i style="background:var(--hybrid)"></i>재정렬 top-k 위치</span>
+      <span><i style="background:#ffe2b8"></i>하이브리드 후보 풀 (상위 20권)</span>
+    </div>
+    <div class="chart-wrap" id="dist-chart"></div>
+    <p class="callout" id="dist-caption"></p>
+  </section>
+
+  <section class="panel" id="about">
+    <h2>이 데모가 계산하는 것</h2>
+    <p class="sub">
+      재정렬 규칙은 <code>app/services/reranking.py</code>와 같은 식입니다. 브라우저 안에서 같은 계산을 다시 구현했습니다.
+    </p>
+    <div class="formula" id="formula"></div>
+    <table style="margin-top:14px">
+      <thead>
+        <tr><th>데이터</th><th>권수</th><th>유사도 신호</th><th>카테고리·해시태그</th><th>비고</th></tr>
+      </thead>
+      <tbody id="provenance"></tbody>
+    </table>
+    <h3 style="margin-top:16px">한계와 주의</h3>
+    <ul class="tight" id="limits"></ul>
+    <p class="sub" style="margin-top:12px">
+      재현: <code>python scripts/crawl_bestsellers.py</code> → <code>python scripts/export_demo_data.py</code>.
+      서버에서도 같은 화면: <code>GET /demo</code>.
+    </p>
+  </section>
+</main>
+
+<footer class="wrap">
+  AraBook AI Server · <span id="footer-meta"></span> ·
+  <a href="https://github.com/7Heun/arabook-ai-server">github.com/7Heun/arabook-ai-server</a>
+</footer>
+
+<noscript><div class="wrap"><p>이 데모는 JavaScript가 필요합니다.</p></div></noscript>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---------------------------------------------------------------- constants
+  var DATA_URL = (function () {
+    if (location.protocol === 'file:') return new URL('data/books.json', location.href).href;
+    var base = location.pathname.endsWith('/') ? location.pathname : location.pathname + '/';
+    return base + 'data/books.json';
+  })();
+
+  var DEFAULT_QUERY_ISBN = '9788925574561'; // 회생의 갈림길 (추리/스릴러)
+  var MAX_QUERY_BOOKS = 3;
+
+  var state = {
+    meta: null,
+    vocab: [],
+    books: [],
+    byId: new Map(),
+    mode: 'embedding30',
+    k: 5,
+    queryIds: [],
+    useExclusion: false,
+    exclusionIds: [],
+    search: '',
+    last: null
+  };
+
+  var W = {}; // rerank weights from meta
+
+  // ---------------------------------------------------------------- helpers
+  function $(sel) { return document.querySelector(sel); }
+
+  function h(tag, attrs) {
+    var node = document.createElement(tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (key) {
+        var value = attrs[key];
+        if (value === null || value === undefined || value === false) return;
+        if (key === 'class') node.className = value;
+        else if (key === 'text') node.textContent = value;
+        else if (key.indexOf('on') === 0 && typeof value === 'function') node.addEventListener(key.slice(2), value);
+        else if (key === 'disabled' || key === 'checked') node[key] = !!value;
+        else node.setAttribute(key, value === true ? '' : String(value));
+      });
+    }
+    for (var i = 2; i < arguments.length; i++) {
+      var children = Array.isArray(arguments[i]) ? arguments[i] : [arguments[i]];
+      children.forEach(function (child) {
+        if (child === null || child === undefined || child === false) return;
+        node.appendChild(typeof child === 'object' ? child : document.createTextNode(String(child)));
+      });
+    }
+    return node;
+  }
+
+  function fmt(value, digits) {
+    if (value === null || value === undefined || !isFinite(value)) return '–';
+    return Number(value).toFixed(digits === undefined ? 4 : digits);
+  }
+
+  function median(values) {
+    if (!values.length) return 0;
+    var sorted = values.slice().sort(function (a, b) { return a - b; });
+    var mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  }
+
+  // ---------------------------------------------------------------- math (port of app/services/reranking.py)
+  function cosineDense(a, b) {
+    if (a.length !== b.length || !a.length) return 0;
+    var dot = 0, na = 0, nb = 0;
+    for (var i = 0; i < a.length; i++) {
+      dot += a[i] * b[i];
+      na += a[i] * a[i];
+      nb += b[i] * b[i];
+    }
+    if (na <= 0 || nb <= 0) return 0;
+    return dot / (Math.sqrt(na) * Math.sqrt(nb));
+  }
+
+  function sparseNorm(pairs) {
+    var sum = 0;
+    for (var i = 0; i < pairs.length; i++) sum += pairs[i][1] * pairs[i][1];
+    return Math.sqrt(sum);
+  }
+
+  function sparseCosine(qmap, qnorm, pairs, bnorm) {
+    if (!qnorm || !bnorm) return 0;
+    var dot = 0;
+    for (var i = 0; i < pairs.length; i++) {
+      var q = qmap.get(pairs[i][0]);
+      if (q !== undefined) dot += q * pairs[i][1];
+    }
+    return dot / (qnorm * bnorm);
+  }
+
+  function jaccard(left, right) {
+    if (!left.size || !right.size) return 0;
+    var intersection = 0;
+    left.forEach(function (item) { if (right.has(item)) intersection += 1; });
+    return intersection / (left.size + right.size - intersection);
+  }
+
+  function categoryOverlap(prefs, book) {
+    if (!prefs.length) return 0;
+    var hits = 0;
+    for (var i = 0; i < prefs.length; i++) if (book.subSet.has(prefs[i])) hits += 1;
+    return hits / prefs.length;
+  }
+
+  // ---------------------------------------------------------------- state helpers
+  function dataset() {
+    if (state.mode === 'embedding30') return state.books.filter(function (b) { return b.hasEmbedding; });
+    return state.books;
+  }
+
+  function queryBooks() {
+    return state.queryIds.map(function (id) { return state.byId.get(id); }).filter(Boolean);
+  }
+
+  function preferencesOf(books) {
+    var seen = new Set(), out = [];
+    books.forEach(function (b) {
+      (b.subCategories || []).forEach(function (c) { if (c && !seen.has(c)) { seen.add(c); out.push(c); } });
+    });
+    return out;
+  }
+
+  function defaultQueryId(ds) {
+    var preferred = ds.find(function (b) { return b.isbn === DEFAULT_QUERY_ISBN; });
+    return (preferred || ds[0]).id;
+  }
+
+  function computeSimilarities(ds, qbooks) {
+    var sims = new Map();
+    if (!qbooks.length) return sims;
+    if (state.mode === 'embedding30') {
+      var dim = qbooks[0].embedding.length;
+      var mean = new Float64Array(dim);
+      qbooks.forEach(function (b) {
+        for (var i = 0; i < dim; i++) mean[i] += b.embedding[i];
+      });
+      for (var i = 0; i < dim; i++) mean[i] /= qbooks.length;
+      ds.forEach(function (b) {
+        if (b.hasEmbedding) sims.set(b.id, cosineDense(mean, b.embedding));
+      });
+    } else {
+      var qmap = new Map();
+      qbooks.forEach(function (b) {
+        for (var i = 0; i < b.tfidf.length; i++) {
+          var idx = b.tfidf[i][0], w = b.tfidf[i][1];
+          qmap.set(idx, (qmap.get(idx) || 0) + w);
+        }
+      });
+      var qnorm = 0;
+      qmap.forEach(function (w) { qnorm += w * w; });
+      qnorm = Math.sqrt(qnorm);
+      ds.forEach(function (b) {
+        sims.set(b.id, sparseCosine(qmap, qnorm, b.tfidf, b.tfidfNorm));
+      });
+    }
+    return sims;
+  }
+
+  function bySimilarity(sims) {
+    return function (a, b) {
+      var diff = (sims.get(b.id) || 0) - (sims.get(a.id) || 0);
+      return diff !== 0 ? diff : a.id - b.id;
+    };
+  }
+
+  function computeRanking(ds, sims, prefs, querySet, excludedSet) {
+    var base = ds.filter(function (b) { return !querySet.has(b.id); });
+
+    // 벡터 최근접(baseline): 유사도 내림차순. 제외 목록은 동일하게 적용한다.
+    var baselineAllowed = excludedSet.size ? base.filter(function (b) { return !excludedSet.has(b.id); }) : base;
+    var baselineRelaxed = false;
+    if (!baselineAllowed.length) { baselineAllowed = base; baselineRelaxed = true; }
+    var baselineSorted = baselineAllowed.slice().sort(bySimilarity(sims));
+    var baseline = baselineSorted.slice(0, state.k).map(function (b) {
+      var sim = sims.get(b.id) || 0;
+      var overlap = categoryOverlap(prefs, b);
+      return { book: b, similarity: sim, overlap: overlap, relevance: sim + W.categoryWeight * overlap };
+    });
+
+    // 운영과 같은 후보 풀: 유사도 상위 poolSize권 → 제외 → 전부 제외면 제외 해제
+    var pool = base.slice().sort(bySimilarity(sims)).slice(0, W.poolSize);
+    var kept = excludedSet.size ? pool.filter(function (b) { return !excludedSet.has(b.id); }) : pool.slice();
+    var excludedCandidateCount = pool.length - kept.length;
+    var exclusionRelaxed = false;
+    if (!kept.length && pool.length) { kept = pool.slice(); exclusionRelaxed = true; }
+
+    // MMR: lambda * 관련도 - (1-lambda) * max(이미 뽑힌 책과의 서브카테고리 Jaccard)
+    var remaining = kept.slice();
+    var relevance = new Map();
+    remaining.forEach(function (b) {
+      relevance.set(b.id, (sims.get(b.id) || 0) + W.categoryWeight * categoryOverlap(prefs, b));
+    });
+    var selected = [];
+    var hybrid = [];
+    while (remaining.length && hybrid.length < state.k) {
+      var bestIdx = 0, bestScore = -Infinity, bestRedundancy = 0;
+      for (var i = 0; i < remaining.length; i++) {
+        var cand = remaining[i];
+        var redundancy = 0;
+        for (var j = 0; j < selected.length; j++) redundancy = Math.max(redundancy, jaccard(cand.subSet, selected[j].subSet));
+        var score = W.mmrLambda * relevance.get(cand.id) - (1 - W.mmrLambda) * redundancy;
+        if (score > bestScore) { bestIdx = i; bestScore = score; bestRedundancy = redundancy; }
+      }
+      var chosen = remaining.splice(bestIdx, 1)[0];
+      selected.push(chosen);
+      var sim = sims.get(chosen.id) || 0;
+      var overlap = categoryOverlap(prefs, chosen);
+      hybrid.push({
+        book: chosen, similarity: sim, overlap: overlap,
+        relevance: relevance.get(chosen.id), mmrScore: bestScore, redundancy: bestRedundancy
+      });
+    }
+
+    return {
+      base: base,
+      sims: sims,
+      baseline: baseline,
+      hybrid: hybrid,
+      poolIds: pool.map(function (b) { return b.id; }),
+      poolSize: pool.length,
+      poolCutoff: pool.length ? (sims.get(pool[pool.length - 1].id) || 0) : null,
+      excludedCandidateCount: excludedCandidateCount,
+      exclusionRelaxed: exclusionRelaxed,
+      baselineRelaxed: baselineRelaxed
+    };
+  }
+
+  // ---------------------------------------------------------------- metrics
+  function distinctCount(items) {
+    var set = new Set();
+    items.forEach(function (item) { item.book.subSet.forEach(function (c) { set.add(c); }); });
+    return set.size;
+  }
+
+  // eval/metrics.py `category_entropy`와 같은 정의: 책이 가진 서브카테고리에 1/n씩 나눠 센다.
+  function categoryEntropy(items) {
+    if (state.k <= 1 || !items.length) return 0;
+    var weights = new Map();
+    items.forEach(function (item) {
+      var cats = Array.from(item.book.subSet).filter(Boolean);
+      if (!cats.length) return;
+      var share = 1 / cats.length;
+      cats.forEach(function (c) { weights.set(c, (weights.get(c) || 0) + share); });
+    });
+    var total = 0;
+    weights.forEach(function (w) { total += w; });
+    var support = weights.size;
+    if (total <= 0 || support <= 1) return 0;
+    var entropy = 0;
+    weights.forEach(function (w) { var p = w / total; entropy -= p * Math.log(p); });
+    return entropy / Math.log(support);
+  }
+
+  function average(items, key) {
+    if (!items.length) return 0;
+    var sum = 0;
+    items.forEach(function (item) { sum += item[key]; });
+    return sum / items.length;
+  }
+
+  function setJaccard(left, right) {
+    var a = new Set(left), b = new Set(right), inter = 0;
+    a.forEach(function (x) { if (b.has(x)) inter += 1; });
+    var union = a.size + b.size - inter;
+    return union ? inter / union : 0;
+  }
+
+  // ---------------------------------------------------------------- rendering: state panels
+  function renderModeNote() {
+    var meta = state.meta;
+    var note = $('#mode-note');
+    if (state.mode === 'embedding30') {
+      note.textContent = 'chroma_db의 실제 ' + meta.chromaCount + '권과 저장된 1536차원 임베딩을 그대로 씁니다. ' +
+        '운영 추천과 같은 코사인 신호이지만, 운영 질의(서브카테고리 이름 텍스트 임베딩) 대신 읽은 책 임베딩의 평균을 질의로 씁니다.';
+    } else {
+      note.textContent = '전체 ' + meta.total + '권(chroma_db ' + meta.chromaCount + ' + YES24 베스트셀러 ' + meta.bestsellerCount +
+        ')을 로컬 TF-IDF 코사인으로 비교합니다. 크롤링 도서에는 OpenAI 임베딩이 없어 모든 책을 같은 TF-IDF 척도로 다시 계산했습니다.';
+    }
+    $('#mode-embed').setAttribute('aria-pressed', String(state.mode === 'embedding30'));
+    $('#mode-tfidf').setAttribute('aria-pressed', String(state.mode === 'tfidf'));
+  }
+
+  function renderQueryChips() {
+    var box = $('#query-chips');
+    box.replaceChildren();
+    queryBooks().forEach(function (book) {
+      var remove = h('button', { type: 'button', 'aria-label': '질의 책에서 빼기: ' + book.title, onclick: function () { removeQuery(book.id); } }, '×');
+      if (state.queryIds.length <= 1) remove.disabled = true;
+      box.appendChild(h('span', { class: 'chip q' }, book.title, h('span', { style: 'font-weight:400;color:#5c6878', text: '· ' + (book.mainCategory || '') }), remove));
+    });
+    $('#query-count').textContent = ' (' + state.queryIds.length + '/' + MAX_QUERY_BOOKS + ')';
+  }
+
+  function renderPrefs() {
+    var box = $('#pref-chips');
+    box.replaceChildren();
+    var prefs = preferencesOf(queryBooks());
+    if (!prefs.length) { box.appendChild(h('span', { class: 'sub', text: '없음' })); return; }
+    prefs.forEach(function (p) { box.appendChild(h('span', { class: 'chip match', text: p })); });
+  }
+
+  function renderBookOptions() {
+    var box = $('#book-options');
+    box.replaceChildren();
+    var ds = dataset();
+    var q = state.search.trim().toLowerCase();
+    var list = ds;
+    if (q) {
+      list = ds.filter(function (b) {
+        var hay = (b.title + ' ' + b.author + ' ' + b.mainCategory + ' ' + (b.subCategories || []).join(' ') + ' ' + (b.publisher || '')).toLowerCase();
+        return hay.indexOf(q) !== -1;
+      });
+    }
+    if (!list.length) {
+      box.appendChild(h('div', { class: 'empty', style: 'grid-column:1/-1', text: '검색 결과가 없습니다.' }));
+      return;
+    }
+    var shown = list.slice(0, 36);
+    shown.forEach(function (b) {
+      var selected = state.queryIds.indexOf(b.id) !== -1;
+      var btn = h('button', {
+        type: 'button', class: 'option', 'aria-pressed': String(selected), onclick: function () { toggleQuery(b.id); }
+      },
+        h('span', { class: 't', text: b.title }),
+        h('span', { class: 'm', text: (b.author || '저자 미상') + (b.publisher ? ' · ' + b.publisher : '') }),
+        h('span', { class: 'st', text: (b.mainCategory || '') + (b.subCategories && b.subCategories.length ? ' · ' + b.subCategories.join(', ') : '') })
+      );
+      box.appendChild(btn);
+    });
+    if (list.length > shown.length) {
+      box.appendChild(h('div', { class: 'hint', style: 'grid-column:1/-1;padding:4px 6px', text: '…외 ' + (list.length - shown.length) + '권 — 검색어로 좁혀 보세요.' }));
+    }
+  }
+
+  function renderExclusion() {
+    var toggle = $('#exclude-toggle');
+    toggle.checked = state.useExclusion;
+    var box = $('#exclude-chips');
+    box.replaceChildren();
+    if (!state.exclusionIds.length) {
+      box.appendChild(h('span', { class: 'sub', text: '제외 목록이 비어 있습니다. 아래 버튼으로 채울 수 있습니다.' }));
+    } else {
+      state.exclusionIds.forEach(function (id) {
+        var b = state.byId.get(id);
+        if (!b) return;
+        box.appendChild(h('span', { class: 'chip ex' }, b.title,
+          h('button', { type: 'button', 'aria-label': '제외 목록에서 빼기: ' + b.title, onclick: function () { removeExcluded(id); } }, '×')));
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------- rendering: results
+  function sourceTag(book) {
+    if (book.hasEmbedding) {
+      var label = 'chroma · 임베딩';
+      if (book.bestsellerRank) label += ' · YES24 #' + book.bestsellerRank;
+      return h('span', { class: 'src-tag emb', text: label });
+    }
+    return h('span', { class: 'src-tag crawl', text: 'YES24 #' + (book.bestsellerRank || '?') + ' · TF-IDF' });
+  }
+
+  function topSharedTerms(book, n) {
+    if (state.mode !== 'tfidf' || !state.last || !state.last.qmap) return [];
+    var qmap = state.last.qmap;
+    var shared = [];
+    for (var i = 0; i < book.tfidf.length; i++) {
+      var idx = book.tfidf[i][0], w = book.tfidf[i][1];
+      var q = qmap.get(idx);
+      if (q !== undefined) shared.push([q * w, state.vocab[idx] || '']);
+    }
+    shared.sort(function (a, b) { return b[0] - a[0]; });
+    var seen = new Set(), out = [];
+    for (var k = 0; k < shared.length && out.length < n; k++) {
+      var raw = shared[k][1].replace(/^[wc]\d?:/, '');
+      if (!raw || seen.has(raw)) continue;
+      seen.add(raw);
+      out.push(raw);
+    }
+    return out;
+  }
+
+  function renderCard(item, kind, index, prefs) {
+    var b = item.book;
+    var card = h('article', { class: 'book-card' + (index === 0 ? ' top' : '') });
+
+    var titleBox = h('div', { class: 'bc-title' },
+      h('div', { class: 'title', text: b.title }),
+      h('div', { class: 'by', text: [b.author, b.publisher, b.pubDate].filter(Boolean).join(' · ') || '저자 정보 없음' })
+    );
+    card.appendChild(h('div', { class: 'bc-head' },
+      h('span', { class: 'rank', text: String(index + 1) }),
+      titleBox,
+      sourceTag(b)
+    ));
+
+    var tagBox = h('div', { class: 'bc-tags' });
+    (b.subCategories || []).forEach(function (c) {
+      tagBox.appendChild(h('span', { class: 'tag' + (prefs.indexOf(c) !== -1 ? ' match' : ''), text: c + (prefs.indexOf(c) !== -1 ? ' ✓' : '') }));
+    });
+    if (b.mainCategory) tagBox.appendChild(h('span', { class: 'tag', text: '대분류: ' + b.mainCategory }));
+    card.appendChild(tagBox);
+
+    var matchedCount = (b.subCategories || []).filter(function (c) { return prefs.indexOf(c) !== -1; }).length;
+    var grid = h('div', { class: 'score-grid' },
+      h('div', {}, h('span', { text: '유사도 ' + (state.mode === 'embedding30' ? '(임베딩)' : '(TF-IDF)') }), h('span', { text: fmt(item.similarity) })),
+      h('div', { class: 'plus' }, h('span', { text: '카테고리 일치 ' + matchedCount + '/' + prefs.length }), h('span', { text: '+' + fmt(W.categoryWeight * item.overlap, 3) + ' × ' + fmt(item.overlap, 2) })),
+      h('div', {}, h('span', { text: '관련도 (유사도 + 가점)' }), h('span', { text: fmt(item.relevance) }))
+    );
+    if (kind === 'hybrid') {
+      grid.appendChild(h('div', {}, h('span', { text: 'MMR 점수' }), h('span', { text: fmt(item.mmrScore) })));
+      grid.appendChild(h('div', {}, h('span', { text: '중복 Jaccard (max)' }), h('span', { text: fmt(item.redundancy, 2) })));
+    }
+    card.appendChild(grid);
+
+    var tokens = topSharedTerms(b, 5);
+    if (tokens.length) {
+      var tkBox = h('div', { class: 'tokens' }, h('span', { text: '공유 TF-IDF 토큰:' }));
+      tokens.forEach(function (t) { tkBox.appendChild(h('span', { class: 'tk', text: t })); });
+      card.appendChild(tkBox);
+    }
+
+    var actions = h('div', { class: 'bc-actions' });
+    if (state.queryIds.indexOf(b.id) !== -1) {
+      actions.appendChild(h('span', { class: 'tag match', text: '질의 책' }));
+    } else {
+      actions.appendChild(h('button', { type: 'button', class: 'btn tiny', onclick: function () { toggleQuery(b.id); } }, '+ 질의 책으로 추가'));
+    }
+    if (state.exclusionIds.indexOf(b.id) === -1) {
+      actions.appendChild(h('button', { type: 'button', class: 'btn tiny', onclick: function () { addExcluded(b.id); } }, '제외 목록에 넣기'));
+    }
+    card.appendChild(actions);
+    return card;
+  }
+
+  function renderColumn(container, kind, items, prefs, extra) {
+    container.replaceChildren();
+    var isHybrid = kind === 'hybrid';
+    container.appendChild(h('div', { class: 'col-head' },
+      h('h2', { text: isHybrid ? '하이브리드 재정렬 top-' + state.k : '벡터 최근접 top-' + state.k }),
+      h('span', { class: 'src-tag', text: isHybrid ? '현재 운영 규칙' : '비교 기준선' })
+    ));
+    container.appendChild(h('p', { class: 'col-note', text: isHybrid
+      ? '후보 풀 상위 ' + W.poolSize + '권에서 제외 → 관련도(유사도 + ' + W.categoryWeight + '×카테고리 일치) → MMR λ=' + W.mmrLambda
+      : '유사도만으로 정렬(카테고리 가점·MMR 없음). 제외 목록은 동일하게 적용됩니다.' }));
+
+    if (isHybrid && extra.exclusionRelaxed) {
+      container.appendChild(h('p', { class: 'alert', text: '후보 풀이 모두 제외 목록에 있어 제외를 풀고 같은 규칙으로 재정렬했습니다 (exclusion_relaxed = true).' }));
+    }
+    if (extra.useExclusion && !isHybrid) {
+      container.appendChild(h('p', { class: 'alert', style: 'background:#eef2f8;border-color:#d5deea;color:#3c4a5c', text: '제외 목록 사용 중 — 아래 목록에도 제외 목록을 적용했습니다.' }));
+    }
+    if (!items.length) {
+      container.appendChild(h('div', { class: 'empty', text: '조건을 만족하는 후보가 없습니다.' }));
+      return;
+    }
+    var list = h('div', { class: 'rank-list' });
+    items.forEach(function (item, i) { list.appendChild(renderCard(item, kind, i, prefs)); });
+    container.appendChild(list);
+    if (isHybrid && items.length < state.k) {
+      container.appendChild(h('p', { class: 'sub', style: 'margin:8px 0 0', text: '후보가 ' + items.length + '권뿐이라 k=' + state.k + '를 모두 채우지 못했습니다.' }));
+    }
+  }
+
+  function renderMetrics(result, prefs) {
+    var box = $('#metrics');
+    box.replaceChildren();
+
+    var baseIds = result.baseline.map(function (x) { return x.book.id; });
+    var hybIds = result.hybrid.map(function (x) { return x.book.id; });
+    var overlapJ = setJaccard(baseIds, hybIds);
+    var top1same = baseIds.length && hybIds.length && baseIds[0] === hybIds[0];
+
+    function metric(label, valueNode, extraClass) {
+      return h('div', { class: 'metric' + (extraClass ? ' ' + extraClass : '') },
+        h('span', { class: 'k', text: label }), h('span', { class: 'v' }, valueNode));
+    }
+
+    box.appendChild(metric('상위 ' + state.k + '권 겹침 (Jaccard)', fmt(overlapJ, 2)));
+    box.appendChild(metric('top-1 일치', top1same ? '일치' : '다름 (' + (baseIds[0] !== undefined ? '1위 교체' : '–') + ')'));
+    box.appendChild(metric('고유 서브카테고리 @' + state.k,
+      [h('span', { class: 'b', text: '기준선 ' + distinctCount(result.baseline) }), ' · ',
+       h('span', { class: 'h', text: '재정렬 ' + distinctCount(result.hybrid) })]));
+    box.appendChild(metric('정규화 엔트로피 @' + state.k,
+      [h('span', { class: 'b', text: fmt(categoryEntropy(result.baseline), 2) }), ' · ',
+       h('span', { class: 'h', text: fmt(categoryEntropy(result.hybrid), 2) })]));
+    box.appendChild(metric('평균 유사도',
+      [h('span', { class: 'b', text: fmt(average(result.baseline, 'similarity'), 3) }), ' · ',
+       h('span', { class: 'h', text: fmt(average(result.hybrid, 'similarity'), 3) })]));
+    box.appendChild(metric('평균 관련도',
+      [h('span', { class: 'b', text: fmt(average(result.baseline, 'relevance'), 3) }), ' · ',
+       h('span', { class: 'h', text: fmt(average(result.hybrid, 'relevance'), 3) })]));
+
+    var poolText = '상위 ' + result.poolSize + '권' + (result.poolCutoff !== null ? ' (유사도 ≥ ' + fmt(result.poolCutoff, 3) + ')' : '');
+    var exclText = '꺼짐';
+    if (state.useExclusion) {
+      exclText = '목록 ' + state.exclusionIds.length + '권 · 풀에서 ' + result.excludedCandidateCount + '권 제거' +
+        (result.exclusionRelaxed ? ' · 전부 제외 → 해제' : '');
+    }
+    box.appendChild(metric('후보 풀', h('span', { style: 'font-size:13px;font-weight:600', text: poolText })));
+    box.appendChild(metric('제외(exclude_isbns)', h('span', { style: 'font-size:12.5px;font-weight:600', text: exclText })));
+  }
+
+  // ---------------------------------------------------------------- chart
+  function buildChartSvg(result) {
+    var values = result.base.map(function (b) { return result.sims.get(b.id) || 0; });
+    if (!values.length) return '';
+    var min = Math.min.apply(null, values), max = Math.max.apply(null, values);
+    var span = max - min;
+    if (span < 1e-6) span = Math.max(Math.abs(max) * 0.01, 1e-4);
+    var lo = min - span * 0.06, hi = max + span * 0.10;
+    var width = 860, height = 250, ml = 46, mr = 14, mt = 46, mb = 34;
+    var plotW = width - ml - mr, plotH = height - mt - mb;
+    function x(v) { return ml + ((v - lo) / (hi - lo)) * plotW; }
+    var bins = 18;
+    var counts = new Array(bins).fill(0);
+    values.forEach(function (v) {
+      var b = Math.floor(((v - lo) / (hi - lo)) * bins);
+      if (b < 0) b = 0;
+      if (b >= bins) b = bins - 1;
+      counts[b] += 1;
+    });
+    var maxCount = Math.max.apply(null, counts.concat([1]));
+    var parts = [];
+    parts.push('<rect x="' + ml + '" y="' + mt + '" width="' + plotW + '" height="' + plotH + '" fill="#f8fafd" stroke="#e3e8ef"/>');
+    var barW = plotW / bins;
+    counts.forEach(function (c, i) {
+      if (!c) return;
+      var bh = (c / maxCount) * plotH;
+      parts.push('<rect x="' + (ml + i * barW + 1).toFixed(1) + '" y="' + (mt + plotH - bh).toFixed(1) +
+        '" width="' + Math.max(barW - 2, 1).toFixed(1) + '" height="' + bh.toFixed(1) + '" fill="#9aa8bd" rx="2"><title>' + c + '권</title></rect>');
+    });
+    if (result.poolCutoff !== null) {
+      var px = x(result.poolCutoff);
+      parts.push('<rect x="' + px.toFixed(1) + '" y="' + mt + '" width="' + Math.max(width - mr - px, 0).toFixed(1) +
+        '" height="' + plotH + '" fill="#ffe2b8" opacity="0.45"/>');
+      parts.push('<text x="' + (width - mr - 4) + '" y="' + (mt + 14) + '" text-anchor="end" font-size="11" fill="#8a5a00">후보 풀(상위 ' + W.poolSize + '권) 유사도 ≥ ' + fmt(result.poolCutoff, 3) + '</text>');
+    }
+    // markers: baseline row (y=8..20), hybrid row (y=22..34)
+    result.baseline.forEach(function (item, i) {
+      var mx = x(item.similarity);
+      parts.push('<line x1="' + mx.toFixed(1) + '" y1="8" x2="' + mx.toFixed(1) + '" y2="20" stroke="#2f6fed" stroke-width="' + (i === 0 ? 3 : 2) + '" opacity="' + (i === 0 ? 1 : 0.7) + '"><title>기준선 ' + (i + 1) + '위: ' + escapeXml(item.book.title) + ' (' + fmt(item.similarity) + ')</title></line>');
+    });
+    result.hybrid.forEach(function (item, i) {
+      var mx = x(item.similarity);
+      parts.push('<line x1="' + mx.toFixed(1) + '" y1="22" x2="' + mx.toFixed(1) + '" y2="34" stroke="#d9560b" stroke-width="' + (i === 0 ? 3 : 2) + '" opacity="' + (i === 0 ? 1 : 0.7) + '"><title>재정렬 ' + (i + 1) + '위: ' + escapeXml(item.book.title) + ' (' + fmt(item.similarity) + ')</title></line>');
+    });
+    // x axis ticks
+    for (var t = 0; t <= 5; t++) {
+      var v = lo + ((hi - lo) * t) / 5;
+      var tx = x(v);
+      parts.push('<line x1="' + tx.toFixed(1) + '" y1="' + (mt + plotH) + '" x2="' + tx.toFixed(1) + '" y2="' + (mt + plotH + 5) + '" stroke="#8c99ac"/>');
+      parts.push('<text x="' + tx.toFixed(1) + '" y="' + (mt + plotH + 19) + '" text-anchor="middle" font-size="11" fill="#5c6878">' + v.toFixed(3) + '</text>');
+    }
+    parts.push('<text x="' + (ml - 8) + '" y="' + (mt + plotH / 2) + '" text-anchor="middle" transform="rotate(-90 ' + (ml - 8) + ' ' + (mt + plotH / 2) + ')" font-size="11" fill="#5c6878">권수</text>');
+    return '<svg viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="후보 유사도 분포와 두 순위의 위치">' + parts.join('') + '</svg>';
+  }
+
+  function escapeXml(text) {
+    return String(text).replace(/[<>&"']/g, function (ch) {
+      return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[ch];
+    });
+  }
+
+  function renderChart(result) {
+    var values = result.base.map(function (b) { return result.sims.get(b.id) || 0; });
+    var chart = $('#dist-chart');
+    var caption = $('#dist-caption');
+    var sub = $('#dist-sub');
+    if (!values.length) { chart.replaceChildren(); caption.textContent = ''; return; }
+    var min = Math.min.apply(null, values), max = Math.max.apply(null, values);
+    chart.innerHTML = buildChartSvg(result);
+    var unit = state.mode === 'embedding30' ? '임베딩 코사인' : 'TF-IDF 코사인';
+    sub.textContent = '질의 책을 뺀 후보 ' + values.length + '권의 ' + unit + ' 분포입니다. 파란 선은 벡터 최근접 top-' +
+      state.k + ', 주황 선은 재정렬 top-' + state.k + '이 고른 책의 유사도 위치입니다.';
+    var diag = state.meta.diagnostics && state.meta.diagnostics.chroma;
+    var text = '최소 ' + fmt(min) + ' · 중앙 ' + fmt(median(values)) + ' · 최대 ' + fmt(max) + ' (폭 ' + fmt(max - min) + '). ';
+    if (state.mode === 'embedding30' && diag && diag.nearestSimilarity) {
+      text += 'chroma_db 30권의 최근접 이웃 코사인은 ' + fmt(diag.nearestSimilarity.min, 3) + '~' + fmt(diag.nearestSimilarity.max, 3) +
+        ' (중앙 ' + fmt(diag.nearestSimilarity.median, 3) + ')에 몰려 있어, 벡터 점수만으로는 상위권 순위가 쉽게 흔들립니다. ' +
+        '그래서 카테고리 일치 가점(+' + W.categoryWeight + ')과 MMR 다양성(λ=' + W.mmrLambda + ')을 더합니다.';
+    } else {
+      text += 'TF-IDF 코사인은 임베딩 코사인과 척도가 달라(더 넓게 퍼짐) 모드를 분리했습니다. 재정렬 규칙(카테고리 +' +
+        W.categoryWeight + ', MMR λ=' + W.mmrLambda + ')은 동일하게 적용됩니다.';
+    }
+    caption.textContent = text;
+  }
+
+  // ---------------------------------------------------------------- provenance / about
+  function renderAbout() {
+    var meta = state.meta;
+    $('#formula').textContent =
+      '관련도(candidate) = 코사인 유사도 + ' + W.categoryWeight + ' × |선호 ∩ 책의 서브카테고리| / |선호|\n' +
+      'MMR 점수        = ' + W.mmrLambda + ' × 관련도 − ' + (1 - W.mmrLambda).toFixed(2) + ' × max(이미 뽑힌 책과의 서브카테고리 Jaccard)\n' +
+      '후보 풀         = 유사도 상위 ' + W.poolSize + '권 (Chroma n_results=' + W.poolSize + ' 과 동일)\n' +
+      '제외            = 최근 ' + W.excludeRecentDays + '일 추천 이력을 후보 풀에서 제거, 전부 제외되면 해제(exclusion_relaxed=true)';
+
+    var tbody = $('#provenance');
+    tbody.replaceChildren();
+    var rows = [
+      ['chroma_db (books 컬렉션)', meta.chromaCount + '권', 'OpenAI ' + meta.chroma.embeddingModel + ' ' + (meta.chroma.dimension || 1536) + '차원 코사인 (실측 임베딩)', 'LLM 분류 ' + '대분류·서브카테고리 + 크롤링 해시태그', '운영 DB에 있던 30권. 임베딩·메타 원문 그대로'],
+      [meta.bestseller.source, meta.bestsellerCount + '권', '로컬 TF-IDF 코사인 (문자 2·3-gram + 단어)', '서점 분야 경로 + 키워드 규칙 태그(LLM 아님), 해시태그 없음', '기준: ' + (meta.bestseller.period || '–') + ' · 수집 ' + (meta.bestseller.collectedAt || '–')],
+      ['합계', meta.total + '권', '모드로 분리', '–', 'chroma_db와 겹친 베스트셀러 ' + meta.bestseller.duplicatesWithChroma + '권은 임베딩 쪽 1건으로 유지']
+    ];
+    rows.forEach(function (row) {
+      var tr = h('tr');
+      row.forEach(function (cell) { tr.appendChild(h('td', { text: cell })); });
+      tbody.appendChild(tr);
+    });
+
+    var limits = $('#limits');
+    limits.replaceChildren();
+    [
+      '정확도(Recall·Precision·MRR) 수치가 아닙니다. 사람이 붙인 정답 라벨이 없어, 두 순위 규칙의 목록과 점수 분포만 보여 줍니다.',
+      '질의는 운영처럼 "선호 서브카테고리 이름 텍스트"를 임베딩한 것이 아니라, 읽은 책 1~3권의 벡터 평균입니다. 조건이 운영과 다릅니다.',
+      '크롤링 베스트셀러 ' + meta.bestsellerCount + '권에는 OpenAI 임베딩이 없습니다(키 없이 재현). TF-IDF 코사인은 임베딩 코사인과 척도가 달라 모드를 분리했습니다.',
+      '크롤링 도서의 카테고리 태그는 서점 분야 경로와 키워드 규칙으로 만든 근사이며, 30권의 LLM 분류 라벨과 어휘·정확도가 다를 수 있습니다.',
+      '베스트셀러 순위는 수집 시점(' + (meta.bestseller.collectedAt || '–') + ')의 스냅샷이며 이후 바뀔 수 있습니다.'
+    ].forEach(function (line) { limits.appendChild(h('li', { text: line })); });
+
+    $('#footer-meta').textContent = '데이터 생성 ' + meta.generatedAt + ' · chroma_db ' + meta.chromaCount + '권 + 베스트셀러 ' + meta.bestsellerCount + '권';
+  }
+
+  // ---------------------------------------------------------------- actions
+  function flash(message) {
+    var hint = $('#query-hint');
+    hint.textContent = message;
+    hint.classList.add('flash');
+    clearTimeout(flash._timer);
+    flash._timer = setTimeout(function () { hint.classList.remove('flash'); hint.textContent = '질의 책은 최소 1권, 최대 3권까지 고를 수 있습니다.'; }, 2600);
+  }
+
+  function toggleQuery(id) {
+    var pos = state.queryIds.indexOf(id);
+    if (pos !== -1) {
+      if (state.queryIds.length <= 1) { flash('질의 책은 최소 1권이 필요합니다.'); return; }
+      state.queryIds = state.queryIds.filter(function (x) { return x !== id; });
+    } else {
+      if (state.queryIds.length >= MAX_QUERY_BOOKS) { flash('질의 책은 최대 3권까지 고를 수 있습니다.'); return; }
+      state.queryIds = state.queryIds.concat([id]);
+    }
+    recompute();
+  }
+
+  function removeQuery(id) { toggleQuery(id); }
+
+  function addExcluded(id) {
+    if (state.exclusionIds.indexOf(id) === -1) state.exclusionIds = state.exclusionIds.concat([id]);
+    state.useExclusion = true;
+    recompute();
+  }
+
+  function removeExcluded(id) {
+    state.exclusionIds = state.exclusionIds.filter(function (x) { return x !== id; });
+    recompute();
+  }
+
+  function setMode(mode) {
+    if (state.mode === mode) return;
+    state.mode = mode;
+    var ds = dataset();
+    var allowed = new Set(ds.map(function (b) { return b.id; }));
+    state.queryIds = state.queryIds.filter(function (id) { return allowed.has(id); });
+    if (!state.queryIds.length) state.queryIds = [defaultQueryId(ds)];
+    state.exclusionIds = state.exclusionIds.filter(function (id) { return allowed.has(id); });
+    recompute();
+  }
+
+  function setK(k) {
+    state.k = k;
+    document.querySelectorAll('[data-k]').forEach(function (btn) { btn.setAttribute('aria-pressed', String(Number(btn.dataset.k) === k)); });
+    recompute();
+  }
+
+  function onExclusionToggle() {
+    state.useExclusion = $('#exclude-toggle').checked;
+    if (state.useExclusion && !state.exclusionIds.length) {
+      // "최근 30일 추천 이력" 시뮬레이션: 현재 기준선 top-k를 제외 목록으로 채운다.
+      var ds = dataset();
+      var qbooks = queryBooks();
+      var prefs = preferencesOf(qbooks);
+      var sims = computeSimilarities(ds, qbooks);
+      var probe = computeRanking(ds, sims, prefs, new Set(state.queryIds), new Set());
+      state.exclusionIds = probe.baseline.map(function (x) { return x.book.id; });
+    }
+    recompute();
+  }
+
+  function excludeBaselineTopK() {
+    var ds = dataset();
+    var qbooks = queryBooks();
+    var prefs = preferencesOf(qbooks);
+    var sims = computeSimilarities(ds, qbooks);
+    var probe = computeRanking(ds, sims, prefs, new Set(state.queryIds), new Set());
+    var ids = probe.baseline.map(function (x) { return x.book.id; });
+    ids.forEach(function (id) { if (state.exclusionIds.indexOf(id) === -1) state.exclusionIds.push(id); });
+    state.useExclusion = true;
+    recompute();
+  }
+
+  function excludeWholePool() {
+    var ds = dataset();
+    var qbooks = queryBooks();
+    var prefs = preferencesOf(qbooks);
+    var sims = computeSimilarities(ds, qbooks);
+    var probe = computeRanking(ds, sims, prefs, new Set(state.queryIds), new Set());
+    state.exclusionIds = probe.poolIds.slice();
+    state.useExclusion = true;
+    recompute();
+  }
+
+  function clearExcluded() {
+    state.exclusionIds = [];
+    recompute();
+  }
+
+  // ---------------------------------------------------------------- main recompute
+  function recompute() {
+    var ds = dataset();
+    var qbooks = queryBooks();
+    var prefs = preferencesOf(qbooks);
+    var sims = computeSimilarities(ds, qbooks);
+    var querySet = new Set(state.queryIds);
+    var excludedSet = new Set(state.useExclusion ? state.exclusionIds : []);
+    var result = computeRanking(ds, sims, prefs, querySet, excludedSet);
+
+    // TF-IDF 공유 토큰 표시용 질의 맵
+    var qmap = null;
+    if (state.mode === 'tfidf') {
+      qmap = new Map();
+      qbooks.forEach(function (b) {
+        for (var i = 0; i < b.tfidf.length; i++) {
+          var idx = b.tfidf[i][0];
+          qmap.set(idx, (qmap.get(idx) || 0) + b.tfidf[i][1]);
+        }
+      });
+    }
+    result.qmap = qmap;
+    result.useExclusion = state.useExclusion;
+    state.last = result;
+
+    renderModeNote();
+    renderQueryChips();
+    renderPrefs();
+    renderBookOptions();
+    renderExclusion();
+    renderMetrics(result, prefs);
+    renderColumn($('#col-baseline'), 'baseline', result.baseline, prefs, result);
+    renderColumn($('#col-hybrid'), 'hybrid', result.hybrid, prefs, result);
+    renderChart(result);
+
+    var hint = $('#exclude-hint');
+    if (state.useExclusion && result.exclusionRelaxed) {
+      hint.textContent = '후보 풀 ' + result.poolSize + '권이 모두 제외되어 제외를 풀었습니다 (exclusion_relaxed=true).';
+    } else if (state.useExclusion) {
+      hint.textContent = '제외 목록 ' + state.exclusionIds.length + '권 중 후보 풀에서 ' + result.excludedCandidateCount + '권이 빠졌습니다.';
+    } else {
+      hint.textContent = '';
+    }
+  }
+
+  // ---------------------------------------------------------------- boot
+  function bindEvents() {
+    $('#mode-embed').addEventListener('click', function () { setMode('embedding30'); });
+    $('#mode-tfidf').addEventListener('click', function () { setMode('tfidf'); });
+    document.querySelectorAll('[data-k]').forEach(function (btn) {
+      btn.addEventListener('click', function () { setK(Number(btn.dataset.k)); });
+    });
+    $('#book-search').addEventListener('input', function (e) {
+      state.search = e.target.value;
+      renderBookOptions();
+    });
+    $('#exclude-toggle').addEventListener('change', onExclusionToggle);
+    $('#exclude-baseline').addEventListener('click', excludeBaselineTopK);
+    $('#exclude-pool').addEventListener('click', excludeWholePool);
+    $('#exclude-clear').addEventListener('click', clearExcluded);
+  }
+
+  function init(data) {
+    state.meta = data.meta;
+    state.vocab = data.vocabulary || [];
+    W = {
+      categoryWeight: Number(data.meta.rerank.categoryWeight),
+      mmrLambda: Number(data.meta.rerank.mmrLambda),
+      poolSize: Number(data.meta.rerank.poolSize)
+    };
+    state.books = data.books.map(function (raw) {
+      var b = Object.assign({}, raw);
+      b.subSet = new Set(b.subCategories || []);
+      b.tfidfNorm = b.tfidf ? sparseNorm(b.tfidf) : 0;
+      return b;
+    });
+    state.byId = new Map();
+    state.books.forEach(function (b) { state.byId.set(b.id, b); });
+
+    var ds = dataset();
+    state.queryIds = [defaultQueryId(ds)];
+    state.k = 5;
+    state.mode = 'embedding30';
+
+    renderAbout();
+    bindEvents();
+    $('#badge-chroma').textContent = 'chroma_db ' + data.meta.chromaCount + '권 · OpenAI ' + (data.meta.chroma.dimension || 1536) + 'd 임베딩(실측)';
+    $('#badge-best').textContent = (data.meta.bestseller.source || 'YES24 베스트셀러') + ' ' + data.meta.bestsellerCount + '권 · 크롤링 스냅샷';
+    $('#loading').hidden = true;
+    $('#controls').hidden = false;
+    $('#results').hidden = false;
+    $('#dist-panel').hidden = false;
+    $('#query-hint').textContent = '질의 책은 최소 1권, 최대 3권까지 고를 수 있습니다.';
+    recompute();
+  }
+
+  function showError(err) {
+    $('#loading').hidden = true;
+    var box = $('#error');
+    box.hidden = false;
+    box.replaceChildren(h('h2', { text: '데모 데이터를 불러오지 못했습니다' }),
+      h('p', { class: 'sub', text: 'docs/data/books.json을 찾을 수 없습니다. 저장소 루트에서 python scripts/export_demo_data.py를 먼저 실행하거나, GitHub Pages(/docs)로 열어 주세요.' }),
+      h('p', { class: 'sub', text: String(err && err.message ? err.message : err) }));
+  }
+
+  function boot() {
+    fetch(DATA_URL, { cache: 'no-cache' })
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status + ' — ' + DATA_URL);
+        return res.json();
+      })
+      .then(function (data) { init(data); })
+      .catch(showError);
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>
