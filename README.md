@@ -5,8 +5,45 @@
 > 사용자의 취향과 가장 가까운 책을 골라 추천합니다.
 
 - Python 3.10 · FastAPI · OpenAI · Chroma · MySQL
-- API 8개 + 헬스체크 1개
-- 테스트 220개 (외부 API/DB 없이 실행, CI 포함)
+- API 8개 + 헬스체크 3개 + 웹 데모 2개
+- 테스트 559개 (외부 API/DB 없이 실행, CI 포함)
+
+---
+
+## 🔗 Interactive Web Demo
+
+- **GitHub Pages**: <https://7heun.github.io/arabook-ai-server/> — 저장소의 `docs/`를 그대로 서빙합니다.
+  (Pages 설정: Settings → Pages → Deploy from a branch → 기본 브랜치 `develop` / `/docs`)
+- **로컬 FastAPI**: `uvicorn app.main:app` 실행 후 <http://127.0.0.1:8000/demo> — GitHub Pages와 **같은 `docs/index.html`** 을 서빙하고, 데이터는 `GET /demo/data/books.json`으로 받습니다.
+
+화면에서 할 수 있는 것:
+
+- 읽은 책 1~3권을 고르면 **벡터 최근접 top-k**와 **하이브리드 재정렬 top-k**
+  (관련도 = 코사인 + `0.15` × 카테고리 일치율, MMR `λ=0.85`, 후보 풀 상위 20권)를 나란히 비교합니다.
+  질의 벡터는 고른 책 벡터의 평균, 선호 서브카테고리는 고른 책 서브카테고리의 합집합입니다.
+- 추천 권수 `k`(3·5), 최근 30일 추천 이력 제외(`exclude_isbns`)를 켜고 끄며, 후보가 전부 제외될 때의
+  `exclusion_relaxed` 정책까지 시연합니다.
+- 후보 유사도 분포와 두 순위가 고른 책의 위치를 보여 줍니다. 30권 모드에서는 실측 최근접 이웃
+  코사인 `0.839~0.931`(중앙 `0.865`) 군집을 그대로 확인할 수 있습니다.
+
+데이터는 두 출처를 **섞지 않고** 모드로 나눠 보여 줍니다.
+
+| 모드 | 도서 | 유사도 신호 | 비고 |
+|---|---|---|---|
+| chroma_db 30권 | `chroma_db/books` 실데이터 30권 | 저장된 OpenAI `text-embedding-ada-002` 1536차원 코사인(실측) | 운영과 같은 임베딩·LLM 분류 라벨·해시태그 |
+| 확장 카탈로그 178권 | chroma_db 30권 + YES24 국내도서 종합 베스트 148권 (`2026.12.18~24`, 최근 7일 · 수집 `2026-12-25`) | 로컬 TF-IDF 코사인 (제목+소개글+카테고리, 문자 2·3-gram + 단어) | 크롤링 도서에는 OpenAI 임베딩이 없어 TF-IDF로 대체. 카테고리는 서점 분야 경로+키워드 규칙 매핑(LLM 아님), 해시태그 없음 |
+
+> **정확도 수치가 아닙니다.** 사람이 붙인 정답 라벨이 없어, 이 데모는 같은 입력에서 두 순위 규칙이
+> 만든 목록과 점수 분포만 보여 줍니다. 질의도 운영처럼 서브카테고리 이름 텍스트를 임베딩한 것이 아니라
+> 읽은 책의 벡터 평균이라 조건이 다릅니다. 크롤링 도서는 데모용이며 `chroma_db`·MySQL에는 넣지 않았습니다
+> (OpenAI 키로 재임베딩한 뒤 `/add-book`으로 적재해야 합니다).
+
+데이터 재생성(네트워크 → 이후 오프라인 재현 가능):
+
+```bash
+python scripts/crawl_bestsellers.py     # YES24 베스트셀러 150권 → docs/data/bestsellers_snapshot.json (순차·요청 사이 0.35s)
+python scripts/export_demo_data.py      # chroma_db 30권 + 스냅샷 → docs/data/books.json (임베딩 30권 + TF-IDF 178권)
+```
 
 ---
 
@@ -139,6 +176,8 @@ sequenceDiagram
 | GET | `/get-book?isbn=...` | 쿼리 파라미터 | `{title, author, isbn, description, hashtags, mainCategory, subCategory}` | Chroma에서 도서 조회 |
 | POST | `/recommend` | `{member_id}` | `{message}` | 회원 취향 기반 추천 1권 (기존 응답 유지) |
 | POST | `/recommendations` | `{member_id, limit=5}` | `{member_id, limit, preferences[], recommendations[], excluded_isbn_count, excluded_candidate_count, exclusion_relaxed, message}` | 회원 취향 기반 상위 k권 (순위·점수 포함) |
+| GET | `/demo` | – | `docs/index.html` (HTML) | 인터랙티브 웹 데모 (GitHub Pages와 같은 파일) |
+| GET | `/demo/data/books.json` | – | `docs/data/books.json` | 데모 데이터 (chroma_db 30권 + 크롤링 베스트셀러 + TF-IDF) |
 | GET | `/health` | – | `{status: "ok"}` | 헬스체크 (기존 경로, liveness와 같은 의미) |
 | GET | `/health/live` | – | `{status: "ok"}` | liveness: 프로세스 생존만 확인 (외부 의존성 미확인) |
 | GET | `/health/ready` | – | `{status, checks{vector_store, database}}` | readiness: 벡터 저장소를 읽을 수 있는지 확인. 실패 시 `503` |
@@ -277,7 +316,7 @@ source .venv/bin/activate
 pip install -r requirements-dev.txt      # 런타임 + 테스트 도구
 
 cp .env.example .env                     # 값을 채워 넣기
-uvicorn app.main:app --reload            # http://127.0.0.1:8000/docs
+uvicorn app.main:app --reload            # http://127.0.0.1:8000/docs · 데모 http://127.0.0.1:8000/demo
 ```
 
 > `uvicorn main:app`도 계속 동작합니다(하위 호환 shim). 새 코드는 `app.main:app`을 씁니다.
@@ -285,9 +324,9 @@ uvicorn app.main:app --reload            # http://127.0.0.1:8000/docs
 ### 테스트 · 정적 검사
 
 ```bash
-pytest                                       # 526 passed
-pytest --cov                                # app + eval + scripts, branch 포함 98%
-pytest --cov=app                            # 앱 코드만: 99% (1313 statement 중 3줄 미커버)
+pytest                                       # 559 passed
+pytest --cov                                # app + eval + scripts, branch 포함 97%
+pytest --cov=app                            # 앱 코드만: 99% (1333 statement 중 3줄 미커버)
 ruff check .                                 # 린트
 ruff format --check .                        # 포맷
 mypy                                         # 정적 타입 검사 (app, eval, scripts — 오류 0)
@@ -297,10 +336,10 @@ mypy                                         # 정적 타입 검사 (app, eval, 
   (`source`, `branch`, `skip_covered`)와 mypy 설정은 `pyproject.toml`의
   `[tool.coverage]`·`[tool.mypy]`에 있으므로 인자 없이 실행해도 됩니다.
 - `pytest --cov`는 앱뿐 아니라 오프라인 평가(`eval/`)와 운영 스크립트(`scripts/`)까지
-  잰다. 2026-11-30 기준 `eval/`·`scripts/`만 97%, 세 범위 합계 98%다. 남은 미커버는 각 CLI의
+  잰다. 2026-12-25 기준 `eval/`·`scripts/`만 96%, 세 범위 합계 97%다. 남은 미커버는 각 CLI의
   방어적 오류 분기(예: 존재하지 않는 Chroma 폴더, 스키마 검증 실패)와
   `--apply` 경로 일부다.
-- `mypy`는 `app/`·`eval/`·`scripts/` 43개 파일을 검사하며 현재 오류 0이다. 스텁이 없는
+- `mypy`는 `app/`·`eval/`·`scripts/` 46개 파일을 검사하며 현재 오류 0이다. 스텁이 없는
   `sshtunnel`·`apscheduler`·`chromadb`는 `[tool.mypy.overrides]`에서 명시적으로 제외했다
   (검사 대상에서 빼는 것이지 오류를 가리는 것이 아니다).
 - 테스트는 `asyncio.to_thread`로 넘긴 동기 I/O가 **실제로 다른 스레드에서 돌고 그동안
@@ -368,7 +407,7 @@ docker run --env-file .env -p 8000:8000 -v $(pwd)/chroma_db:/app/chroma_db arabo
 │   │   ├── errors.py        # 도메인 예외 + HTTP 매핑
 │   │   ├── logging.py       # 로그 포맷 + 요청 ID 필터
 │   │   └── middleware.py    # 요청 ID 부여 + 접근 로그
-│   ├── routers/             # generate, classify, crawl, books, recommend, health
+│   ├── routers/             # generate, classify, crawl, books, recommend, health, demo
 │   └── services/
 │       ├── aladin.py        # 알라딘 도서 API
 │       ├── kyobo.py         # 교보문고 해시태그 수집
@@ -387,11 +426,18 @@ docker run --env-file .env -p 8000:8000 -v $(pwd)/chroma_db:/app/chroma_db arabo
 │   ├── export_labels.py     # MySQL 행동 로그 → eval/labels.json (라벨 추출)
 │   ├── clean_catalog.py     # 카탈로그 메타데이터 점검·정규화 (기본 dry-run)
 │   ├── catalog_stats.py     # 카탈로그 통계 (읽기 전용)
-│   └── catalog_diagnostics.py # 임베딩 공간 진단 (읽기 전용)
-├── tests/                   # pytest 526개 (API 38, 서비스·추천 60여, 재정렬 33, 저장소 SQL 23,
+│   ├── catalog_diagnostics.py # 임베딩 공간 진단 (읽기 전용)
+│   ├── crawl_bestsellers.py # YES24 베스트셀러 메타데이터 스냅샷 (순차·저속)
+│   └── export_demo_data.py  # chroma_db + 스냅샷 → docs/data/books.json
+├── docs/                    # GitHub Pages 소스이자 로컬 GET /demo 소스
+│   ├── index.html           # 인터랙티브 웹 데모 (CSS·JS·재정렬 계산 포함, 외부 CDN 없음)
+│   └── data/
+│       ├── bestsellers_snapshot.json # YES24 베스트셀러 크롤링 스냅샷 (150권)
+│       └── books.json       # 데모 데이터 (chroma_db 30권 + 베스트셀러 148권)
+├── tests/                   # pytest 559개 (API 38, 서비스·추천 60여, 재정렬 33, 저장소 SQL 23,
 │                            #  설정 15, LLM 13, 벡터 저장소 21, 적재·스케줄러 9,
 │                            #  앱 조립 13, 관측성 20, 비동기 오프로딩 4, 엣지 23,
-│                            #  평가 지표·하네스·카탈로그·리포트, 스크립트 CLI 등)
+│                            #  평가 지표·하네스·카탈로그·리포트, 스크립트 CLI, 데모 경로·크롤링·데이터 내보내기)
 ├── categories.txt           # 표준 카테고리 사전 (해시태그 필터)
 ├── main.py                  # 하위 호환 shim (`uvicorn main:app`)
 ├── requirements.txt         # 런타임 직접 의존성
@@ -691,6 +737,9 @@ CSV: [`eval/rerank_sweep.csv`](eval/rerank_sweep.csv).
   `RECOMMEND_POOL_SIZE`(20)를 키우지 않으면 제외가 많을 때 고를 책이 줄어듭니다.
 - **콜드 스타트**: 선호 카테고리가 없으면 추천 대신 안내 메시지를 반환합니다.
 - **카탈로그가 작습니다**(실측 30권). 추천 품질의 상한이 카탈로그 크기에 묶입니다.
+  데모용으로 YES24 베스트셀러 148권을 크롤링했지만(`docs/data/bestsellers_snapshot.json`) OpenAI 키 없이
+  임베딩할 수 없어 `chroma_db`·MySQL에는 넣지 않았습니다. 데모의 확장 모드는 로컬 TF-IDF 코사인과
+  규칙 기반 카테고리 태그를 쓰며, 임베딩 모드와 척도가 달라 모드를 분리했습니다.
 - **임베딩 모델이 오래됨**(ada-002). 교체하려면 전체 재색인이 필요합니다.
 - **해시태그 수집이 교보문고 HTML 구조에 의존**합니다(`a.tag` 선택자). 사이트 개편 시
   깨질 수 있어, 실패해도 분류는 계속되도록 처리했지만 근본적으로는 취약합니다.
